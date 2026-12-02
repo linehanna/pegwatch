@@ -99,6 +99,22 @@ def backfill_7d(run: Run) -> None:
                 )
 
 
+def backfill_candles_48h(run: Run) -> None:
+    """One-off: refill the last 48 hours of Coinbase 1-minute candles (e.g. after missed runs).
+
+    Coinbase keeps full candle history, so a gap can always be refilled. 48 h = ~10
+    requests per pair. Overlap with existing data is removed in silver.
+    """
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    cb = CoinbaseClient()
+    for asset in ASSETS:
+        if asset.coinbase_product:
+            run.step(
+                f"coinbase_backfill_{asset.asset_id}",
+                lambda a=asset: cb.candles_range(a.coinbase_product, now - timedelta(hours=48), now, granularity=60),
+            )
+
+
 def fx_daily(run: Run) -> None:
     rb = RiksbankClient()
     for pair in ("USDSEK", "EURSEK"):
@@ -115,6 +131,7 @@ JOBS: dict[str, Callable[[Run], None]] = {
     "fx_daily": fx_daily,
     "mica_weekly": mica_weekly,
     "backfill_7d": backfill_7d,
+    "backfill_candles_48h": backfill_candles_48h,
 }
 
 

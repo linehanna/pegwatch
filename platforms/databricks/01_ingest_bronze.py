@@ -8,7 +8,7 @@
 
 # COMMAND ----------
 
-dbutils.widgets.dropdown("job", "market_hourly", ["market_hourly", "fx_daily", "mica_weekly", "backfill_7d"], "Job")
+dbutils.widgets.dropdown("job", "market_hourly", ["market_hourly", "fx_daily", "mica_weekly", "backfill_7d", "backfill_candles_48h"], "Job")
 dbutils.widgets.text("sink", "/Volumes/workspace/pegwatch_bronze/raw", "Sink")
 
 job = dbutils.widgets.get("job")

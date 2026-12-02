@@ -27,6 +27,7 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-26 | Databricks | Bronze ingestion | ~0.3 | Secret scope, volume, 3 scheduled jobs via SDK notebook; same ingest.py as GCP |
 | 2026-12-02 | GCP | Silver + gold (price) | ~1.5 | External tables, silver + gold SQL, EURC data-quality fix and backfill |
 | 2026-12-02 | GCP | Scheduled transforms | ~0.5 | BigQuery scheduled query (silver + gold hourly at :20) via Terraform |
+| 2026-12-02 | Databricks | Silver + gold (price) | ~1 | Lakeflow pipeline (Auto Loader bronze, MV silver), gold SQL port, hourly job; gap investigation + candle backfill |
 
 ## Observations
 
@@ -65,6 +66,11 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-02 | GCP | 5 Governance | Scheduled query runs as the jobs service account; DTS agent needs `serviceAccountTokenCreator` on it. Error message named the exact fix |
 | 2026-12-02 | GCP | 2 Dev time | Silver + gold full rebuild runs in ~20 s on ~30k price rows; GCP pipeline now fully automated (ingest :05, transform :20) |
 | 2026-12-02 | GCP | 1 Cost | Scheduled queries don't use Cloud Scheduler slots, so the 3 free scheduler jobs stay enough |
+| 2026-12-02 | Both | 8 Fit for a bank | Gold results match across platforms: USDT -10.8/-15/-5 bps identical; USDC and EURC within 0.5 bps (different last ingest time) |
+| 2026-12-02 | Databricks | 3 Data freshness | RELIABILITY: scheduled ingestion did not run for 24 h (1 Dec 18:10 to 2 Dec 18:10 local). No failed or skipped runs listed, no notification. GCP ran every hour in the same period |
+| 2026-12-02 | Databricks | 2 Dev time | Pipeline reads the asset list straight from shared/assets.py; BigQuery needs its own copy in SQL |
+| 2026-12-02 | Databricks | 3 Data freshness | Bronze is incremental (Auto Loader reads only new files); BigQuery external tables re-read all files each hour |
+| 2026-12-02 | Shared | 8 Fit for a bank | Need a freshness check that alerts when data stops arriving; the gap was only found by comparing platforms |
 
 ## Limits hit
 
@@ -75,3 +81,4 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-25 | GCP | BigQuery streaming inserts are not free | Write files to Cloud Storage, batch-load into BigQuery |
 | 2026-11-26 | Shared | CoinGecko Demo history limited to 365 days (2023 USDC depeg out of reach) | Use Coinbase candles for older history |
 | 2026-11-26 | Shared | Riksbank keyless limit 5 calls/min | Client waits 13 s between calls; daily job needs only 2 calls |
+| 2026-12-02 | Databricks | Free Edition scheduler silently skipped ~24 h of hourly runs (cause not confirmed; possibly fair-use limits) | Coinbase 48 h candle backfill job; freshness monitoring planned |
