@@ -10,7 +10,7 @@ SELECT * FROM UNNEST([
   STRUCT('usdc' AS asset_id, 'USDC' AS symbol, 'USD Coin' AS name, 'stablecoin' AS asset_type,
          'USD' AS peg_currency, 'Circle' AS issuer, 'usd-coin' AS coingecko_id, CAST(NULL AS STRING) AS coinbase_product),
   ('usdt', 'USDT', 'Tether',    'stablecoin', 'USD', 'Tether', 'tether',    'USDT-USD'),
-  ('eurc', 'EURC', 'Euro Coin', 'stablecoin', 'EUR', 'Circle', 'euro-coin', 'EURC-USD'),
+  ('eurc', 'EURC', 'Euro Coin', 'stablecoin', 'EUR', 'Circle', 'euro-coin', NULL),  -- Coinbase EURC-USD is illiquid
   ('btc',  'BTC',  'Bitcoin',   'volatile',   NULL,  NULL,     'bitcoin',   'BTC-USD'),
   ('eth',  'ETH',  'Ethereum',  'volatile',   NULL,  NULL,     'ethereum',  'ETH-USD')
 ]);
@@ -66,8 +66,9 @@ WITH chart AS (
   SELECT
     a.asset_id,
     TIMESTAMP_MILLIS(CAST(JSON_VALUE(pt, '$[0]') AS INT64)) AS ts,
-    SAFE_CAST(JSON_VALUE(pt, '$[1]') AS NUMERIC) AS price_usd,
-    CAST(NULL AS NUMERIC) AS price_eur,
+    -- vs_currency tells which currency the chart was quoted in (usd or eur)
+    IF(LOWER(JSON_VALUE(b.params, '$.vs_currency')) = 'eur', NULL, SAFE_CAST(JSON_VALUE(pt, '$[1]') AS NUMERIC)) AS price_usd,
+    IF(LOWER(JSON_VALUE(b.params, '$.vs_currency')) = 'eur', SAFE_CAST(JSON_VALUE(pt, '$[1]') AS NUMERIC), NULL) AS price_eur,
     'market_chart_range' AS dataset,
     b.fetched_at
   FROM `pegwatch.pegwatch_bronze.coingecko_market_chart` AS b
@@ -89,8 +90,9 @@ snapshot AS (
   WHERE b.status_code = 200
 )
 SELECT * FROM (SELECT * FROM chart UNION ALL SELECT * FROM snapshot)
-WHERE ts IS NOT NULL AND price_usd IS NOT NULL
-QUALIFY ROW_NUMBER() OVER (PARTITION BY asset_id, dataset, ts ORDER BY fetched_at DESC) = 1;
+WHERE ts IS NOT NULL AND COALESCE(price_usd, price_eur) IS NOT NULL
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY asset_id, dataset, ts, price_usd IS NULL ORDER BY fetched_at DESC) = 1;
 
 -- ---------------------------------------------------------------------------
 -- Riksbank FX, one row per pair and banking day

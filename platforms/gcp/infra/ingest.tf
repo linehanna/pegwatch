@@ -119,6 +119,11 @@ resource "google_cloud_run_v2_job" "ingest" {
     }
   }
 
+  # gcloud adds client metadata when a job is updated by hand (e.g. after a new image build)
+  lifecycle {
+    ignore_changes = [client, client_version]
+  }
+
   depends_on = [google_secret_manager_secret_iam_member.jobs_read_secrets]
 }
 

@@ -20,7 +20,9 @@ class Asset:
 ASSETS: tuple[Asset, ...] = (
     Asset("usdc", "USDC", "USD Coin", "stablecoin", "USD", "Circle", "usd-coin", None),
     Asset("usdt", "USDT", "Tether", "stablecoin", "USD", "Tether", "tether", "USDT-USD"),
-    Asset("eurc", "EURC", "Euro Coin", "stablecoin", "EUR", "Circle", "euro-coin", "EURC-USD"),
+    # EURC-USD on Coinbase is illiquid: its last price sat at exactly 1.108 for a week
+    # (found 2026-12-02). EURC therefore comes from CoinGecko, quoted directly in EUR.
+    Asset("eurc", "EURC", "Euro Coin", "stablecoin", "EUR", "Circle", "euro-coin", None),
     Asset("btc", "BTC", "Bitcoin", "volatile", None, None, "bitcoin", "BTC-USD"),
     Asset("eth", "ETH", "Ethereum", "volatile", None, None, "ethereum", "ETH-USD"),
 )

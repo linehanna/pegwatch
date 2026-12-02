@@ -31,18 +31,18 @@ LEFT JOIN `pegwatch.pegwatch_silver.mica_emt_latest` AS m ON TRUE;
 -- fct_price_minute
 -- Coinbase assets: candle close. Assets without a Coinbase pair (USDC): CoinGecko 5-minute points.
 -- SEK: latest Riksbank rate on or before that day (weekends/holidays carry forward).
--- EUR peg: price_usd * USDSEK / EURSEK. NOTE: uses a DAILY EUR/USD rate, so intraday
--- EUR/USD moves add noise to EURC's peg deviation. Fix later with Coinbase's EURC-EUR pair.
+-- EUR-pegged coins (EURC) are quoted by CoinGecko directly in EUR, so price_in_peg needs
+-- no FX rate. price_usd for them is derived with the daily Riksbank rates (display only).
 -- ---------------------------------------------------------------------------
 DELETE FROM `pegwatch.pegwatch_gold.fct_price_minute` WHERE TRUE;
 INSERT INTO `pegwatch.pegwatch_gold.fct_price_minute`
   (asset_id, ts_minute, price_usd, price_sek, price_in_peg, peg_deviation_bps, volume_usd, source, platform, ingested_at)
 WITH prices AS (
-  SELECT asset_id, ts_minute, close AS price_usd, ROUND(volume * close, 9) AS volume_usd,
-         'coinbase' AS source, last_fetched_at AS ingested_at
+  SELECT asset_id, ts_minute, close AS price_usd, CAST(NULL AS NUMERIC) AS price_eur,
+         ROUND(volume * close, 9) AS volume_usd, 'coinbase' AS source, last_fetched_at AS ingested_at
   FROM `pegwatch.pegwatch_silver.candles_1m`
   UNION ALL
-  SELECT p.asset_id, TIMESTAMP_TRUNC(p.ts, MINUTE), p.price_usd, NULL, 'coingecko', p.fetched_at
+  SELECT p.asset_id, TIMESTAMP_TRUNC(p.ts, MINUTE), p.price_usd, p.price_eur, NULL, 'coingecko', p.fetched_at
   FROM `pegwatch.pegwatch_silver.coingecko_points` AS p
   JOIN `pegwatch.pegwatch_silver.asset_ref` AS a USING (asset_id)
   WHERE p.dataset = 'market_chart_range' AND a.coinbase_product IS NULL
@@ -81,12 +81,13 @@ fx_asof AS (
 ),
 enriched AS (
   SELECT
-    p.*,
+    p.* EXCEPT (price_usd, price_eur),
     a.peg_currency,
-    ROUND(p.price_usd * fx.usdsek, 9) AS price_sek,
+    COALESCE(p.price_usd, ROUND(p.price_eur * fx.eursek / fx.usdsek, 9)) AS price_usd,
+    COALESCE(ROUND(p.price_usd * fx.usdsek, 9), ROUND(p.price_eur * fx.eursek, 9)) AS price_sek,
     CASE a.peg_currency
       WHEN 'USD' THEN p.price_usd
-      WHEN 'EUR' THEN ROUND(p.price_usd * fx.usdsek / fx.eursek, 9)
+      WHEN 'EUR' THEN COALESCE(p.price_eur, ROUND(p.price_usd * fx.usdsek / fx.eursek, 9))
     END AS price_in_peg
   FROM prices_dedup AS p
   JOIN `pegwatch.pegwatch_silver.asset_ref` AS a USING (asset_id)

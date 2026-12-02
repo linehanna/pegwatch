@@ -60,10 +60,12 @@ def market_hourly(run: Run) -> None:
     cg = CoinGeckoClient()
     run.step("coingecko_simple_price", lambda: [cg.simple_price()])
     for asset in ASSETS:
-        if asset.coinbase_product is None:  # e.g. USDC: no direct USD pair on Coinbase
+        if asset.coinbase_product is None:  # USDC, EURC: no reliable Coinbase pair
+            # Quote in the peg currency (EURC in EUR), so the peg check needs no FX rate
+            vs = (asset.peg_currency or "USD").lower()
             run.step(
                 f"coingecko_history_{asset.asset_id}",
-                lambda a=asset: [cg.market_chart_range(a.coingecko_id, now - timedelta(hours=2), now)],
+                lambda a=asset, v=vs: [cg.market_chart_range(a.coingecko_id, now - timedelta(hours=2), now, vs_currency=v)],
             )
 
     cb = CoinbaseClient()
@@ -73,6 +75,27 @@ def market_hourly(run: Run) -> None:
                 f"coinbase_candles_{asset.asset_id}",
                 lambda a=asset: [cb.candles(a.coinbase_product, now - CANDLE_LOOKBACK, now, granularity=60)],
             )
+
+
+def backfill_7d(run: Run) -> None:
+    """One-off: 7 days of 5-minute CoinGecko history for assets without a Coinbase pair.
+
+    CoinGecko returns 5-minute points only for ranges of 1 day or less, so it asks day by day.
+    Overlap with the hourly job is removed in silver.
+    """
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    cg = CoinGeckoClient()
+    for asset in ASSETS:
+        if asset.coinbase_product is None:
+            vs = (asset.peg_currency or "USD").lower()
+            for day in range(7, 0, -1):
+                end = now - timedelta(days=day - 1)
+                run.step(
+                    f"coingecko_backfill_{asset.asset_id}_d{day}",
+                    lambda a=asset, v=vs, e=end: [
+                        cg.market_chart_range(a.coingecko_id, e - timedelta(days=1), e, vs_currency=v)
+                    ],
+                )
 
 
 def fx_daily(run: Run) -> None:
@@ -90,6 +113,7 @@ JOBS: dict[str, Callable[[Run], None]] = {
     "market_hourly": market_hourly,
     "fx_daily": fx_daily,
     "mica_weekly": mica_weekly,
+    "backfill_7d": backfill_7d,
 }
 
 
