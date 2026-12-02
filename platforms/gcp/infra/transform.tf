@@ -7,11 +7,15 @@ data "google_project" "this" {
   project_id = var.project_id
 }
 
+# PREREQUISITE (once per project): the Data Transfer service agent only exists after
+#   gcloud beta services identity create --service=bigquerydatatransfer.googleapis.com
+# Without it, the IAM grant below fails with "Service account ... does not exist".
+#
 # The Data Transfer Service runs the query AS the jobs service account,
 # which already has read on bronze and write on silver/gold.
 resource "google_service_account_iam_member" "dts_can_use_jobs_sa" {
   service_account_id = google_service_account.jobs.name
-  role               = "roles/iam.serviceAccountShortTermTokenMinter"
+  role               = "roles/iam.serviceAccountTokenCreator"
   member             = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-bigquerydatatransfer.iam.gserviceaccount.com"
 }
 
