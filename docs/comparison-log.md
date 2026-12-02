@@ -25,6 +25,7 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-26 | Shared | Clients + ingest jobs | ~1.5 | 4 source clients, smoke test, 3 jobs; all sources OK locally |
 | 2026-11-26 | GCP | Bronze ingestion | ~1 | Docker image, Cloud Build, 3 Cloud Run jobs, 3 Cloud Scheduler jobs via Terraform |
 | 2026-11-26 | Databricks | Bronze ingestion | ~0.3 | Secret scope, volume, 3 scheduled jobs via SDK notebook; same ingest.py as GCP |
+| 2026-12-02 | GCP | Silver + gold (price) | ~1.5 | External tables, silver + gold SQL, EURC data-quality fix and backfill |
 
 ## Observations
 
@@ -55,6 +56,10 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-26 | Databricks | 5 Governance | Secrets stored via SDK in a secret scope; key passed through a notebook parameter, never in code |
 | 2026-11-26 | Databricks | 6 CI/CD and IaC | Jobs created from code (SDK in a notebook), not yet Asset Bundles; GCP uses Terraform |
 | 2026-11-26 | Databricks | 2 Dev time | New notebook UI moved widgets to a side panel, easy to miss |
+| 2026-12-02 | GCP | 5 Governance | Bronze as BigQuery external tables over GCS: no copy, no storage cost, JSON columns work with hive partitions |
+| 2026-12-02 | GCP | 2 Dev time | Cloud Shell had intermittent `connection refused` to BigQuery; `terraform apply -parallelism=1` got through |
+| 2026-12-02 | Shared | 8 Fit for a bank | DATA QUALITY: Coinbase EURC-USD stale at 1.108 for 7 days, looked like a +159 bps depeg. Caught by cross-checking CoinGecko. Switched EURC to CoinGecko EUR quotes (-7.8 bps avg after fix) |
+| 2026-12-02 | Shared | 7 Free-tier limits | CoinGecko returns 5-minute points only for the last 24 h; older history is hourly |
 
 ## Limits hit
 

@@ -2,8 +2,6 @@
 -- Fills the tables defined in shared/schema/gold_contract.yaml. Run after 10_silver.sql.
 -- Full refresh each run (DELETE + INSERT keeps the contract's partitioning and column types).
 
-DECLARE run_ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP();
-
 -- ---------------------------------------------------------------------------
 -- fct_fx_daily
 -- ---------------------------------------------------------------------------
@@ -23,7 +21,7 @@ SELECT
   a.asset_id, a.symbol, a.name, a.asset_type, a.peg_currency, a.issuer,
   IF(a.asset_type = 'stablecoin', STRPOS(LOWER(m.csv_text), LOWER(a.issuer)) > 0, NULL),
   IF(a.asset_type = 'stablecoin', m.fetched_at, NULL),
-  'gcp', run_ts
+  'gcp', CURRENT_TIMESTAMP()
 FROM `pegwatch.pegwatch_silver.asset_ref` AS a
 LEFT JOIN `pegwatch.pegwatch_silver.mica_emt_latest` AS m ON TRUE;
 

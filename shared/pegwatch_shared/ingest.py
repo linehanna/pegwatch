@@ -78,10 +78,11 @@ def market_hourly(run: Run) -> None:
 
 
 def backfill_7d(run: Run) -> None:
-    """One-off: 7 days of 5-minute CoinGecko history for assets without a Coinbase pair.
+    """One-off: 7 days of CoinGecko history for assets without a Coinbase pair.
 
-    CoinGecko returns 5-minute points only for ranges of 1 day or less, so it asks day by day.
-    Overlap with the hourly job is removed in silver.
+    Asks day by day, but note: CoinGecko only returns 5-minute points for the most
+    recent 24 hours; older days come back HOURLY whatever the window size
+    (observed 2026-12-02: 168 points for 7 days). Overlap is removed in silver.
     """
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     cg = CoinGeckoClient()
