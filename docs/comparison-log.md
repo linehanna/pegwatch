@@ -26,6 +26,7 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-26 | GCP | Bronze ingestion | ~1 | Docker image, Cloud Build, 3 Cloud Run jobs, 3 Cloud Scheduler jobs via Terraform |
 | 2026-11-26 | Databricks | Bronze ingestion | ~0.3 | Secret scope, volume, 3 scheduled jobs via SDK notebook; same ingest.py as GCP |
 | 2026-12-02 | GCP | Silver + gold (price) | ~1.5 | External tables, silver + gold SQL, EURC data-quality fix and backfill |
+| 2026-12-02 | GCP | Scheduled transforms | ~0.5 | BigQuery scheduled query (silver + gold hourly at :20) via Terraform |
 
 ## Observations
 
@@ -60,6 +61,10 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-02 | GCP | 2 Dev time | Cloud Shell had intermittent `connection refused` to BigQuery; `terraform apply -parallelism=1` got through |
 | 2026-12-02 | Shared | 8 Fit for a bank | DATA QUALITY: Coinbase EURC-USD stale at 1.108 for 7 days, looked like a +159 bps depeg. Caught by cross-checking CoinGecko. Switched EURC to CoinGecko EUR quotes (-7.8 bps avg after fix) |
 | 2026-12-02 | Shared | 7 Free-tier limits | CoinGecko returns 5-minute points only for the last 24 h; older history is hourly |
+| 2026-12-02 | GCP | 6 CI/CD and IaC | Scheduled query needed the Data Transfer service agent created by hand (`gcloud beta services identity create`) before Terraform could grant it a role |
+| 2026-12-02 | GCP | 5 Governance | Scheduled query runs as the jobs service account; DTS agent needs `serviceAccountTokenCreator` on it. Error message named the exact fix |
+| 2026-12-02 | GCP | 2 Dev time | Silver + gold full rebuild runs in ~20 s on ~30k price rows; GCP pipeline now fully automated (ingest :05, transform :20) |
+| 2026-12-02 | GCP | 1 Cost | Scheduled queries don't use Cloud Scheduler slots, so the 3 free scheduler jobs stay enough |
 
 ## Limits hit
 
