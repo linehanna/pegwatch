@@ -18,7 +18,7 @@ Implemented identically in `platforms/gcp/sql/30_risk_alerts.sql` and
 ```
 peg_points = 1.5 * max_abs_peg_dev_bps            (stablecoins; 0 for volatile assets)
 vol_ratio  = volatility_1h / volatility_24h
-vol_points = clamp((vol_ratio - 1) * 50, 0, 100)  (normal hour = 0, 2x usual = 50, 3x = 100)
+vol_points = clamp((vol_ratio - 1) * 50, 0, 100)  (VOLATILE assets only; normal hour = 0, 2x usual = 50, 3x = 100)
 risk_score = round(min(100, max(peg_points, vol_points)))
 ```
 
@@ -30,12 +30,17 @@ risk_score = round(min(100, max(peg_points, vol_points)))
 
 So a stablecoin is MEDIUM at 20 bps off its peg and HIGH at 40 bps.
 
+**Why volatility does not score for stablecoins** (decided 2026-12-03): a stablecoin's
+price barely moves, so tick-size flicker (0.9999 <-> 0.9998) makes the 1h/24h volatility
+ratio jump. In v0 this gave USDC risk score 100 in hours where it never left 6 bps of
+its peg. For a stablecoin, the risk IS the peg deviation.
+
 ## fct_alert
 
 | alert_type | Fires when | severity | metric_value | threshold |
 |---|---|---|---|---|
 | DEPEG | `max_abs_peg_dev_bps >= 25` in an hour | HIGH if >= 50, else MEDIUM | max abs deviation (bps) | 25 |
-| VOLATILITY | `vol_ratio >= 2` in an hour, and the hour has >= 11 price points | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
+| VOLATILITY | Volatile assets only: `vol_ratio >= 2` in an hour, and the hour has >= 11 price points | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
 
 `ts` = start of the hour (UTC).
 `alert_id = sha256("<alert_type>|<asset_id>|<ts as yyyy-MM-ddTHH:mm:ssZ>")` as lowercase hex,

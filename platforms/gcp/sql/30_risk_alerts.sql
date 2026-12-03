@@ -50,8 +50,12 @@ points AS (
   SELECT
     *,
     COALESCE(1.5 * max_abs_peg_dev_bps, 0) AS peg_points,
-    IF(n >= 10, LEAST(100, GREATEST(0, (SAFE_DIVIDE(volatility_1h, volatility_24h) - 1) * 50)), 0) AS vol_points
+    -- Volatility only scores for volatile assets. For stablecoins tiny tick moves
+    -- (0.9999 <-> 0.9998) make the ratio noisy: their risk IS the peg deviation.
+    IF(a.asset_type = 'volatile' AND n >= 10,
+       LEAST(100, GREATEST(0, (SAFE_DIVIDE(volatility_1h, volatility_24h) - 1) * 50)), 0) AS vol_points
   FROM scored
+  JOIN `pegwatch.pegwatch_silver.asset_ref` AS a USING (asset_id)
 )
 SELECT
   asset_id, ts_hour, avg_peg_dev_bps, max_abs_peg_dev_bps, volatility_1h, volatility_24h, volume_usd_1h,
@@ -82,6 +86,8 @@ base AS (
     FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', r.ts_hour) AS ts_key
   FROM `pegwatch.pegwatch_gold.fct_risk_hourly` AS r
   JOIN points_per_hour AS c USING (asset_id, ts_hour)
+  JOIN `pegwatch.pegwatch_silver.asset_ref` AS a USING (asset_id)
+  WHERE a.asset_type = 'volatile' OR r.max_abs_peg_dev_bps >= 25
 )
 SELECT TO_HEX(SHA256(CONCAT('DEPEG|', asset_id, '|', ts_key))), asset_id, CAST(NULL AS STRING), ts_hour, 'DEPEG',
        IF(max_abs_peg_dev_bps >= 50, 'HIGH', 'MEDIUM'), max_abs_peg_dev_bps, 25.0, 'gcp', CURRENT_TIMESTAMP()
@@ -91,7 +97,7 @@ UNION ALL
 SELECT TO_HEX(SHA256(CONCAT('VOLATILITY|', asset_id, '|', ts_key))), asset_id, CAST(NULL AS STRING), ts_hour, 'VOLATILITY',
        IF(vol_ratio >= 3, 'HIGH', 'MEDIUM'), vol_ratio, 2.0, 'gcp', CURRENT_TIMESTAMP()
 FROM base
-WHERE vol_ratio >= 2 AND n_points >= 11;
+WHERE vol_ratio >= 2 AND n_points >= 11 AND max_abs_peg_dev_bps IS NULL;  -- volatile assets only
 
 -- ---------------------------------------------------------------------------
 -- Freshness: write the status, then FAIL the run if anything is stale
