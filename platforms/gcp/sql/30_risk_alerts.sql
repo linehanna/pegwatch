@@ -83,12 +83,12 @@ base AS (
   FROM `pegwatch.pegwatch_gold.fct_risk_hourly` AS r
   JOIN points_per_hour AS c USING (asset_id, ts_hour)
 )
-SELECT TO_HEX(SHA256(CONCAT('DEPEG|', asset_id, '|', ts_key))), asset_id, NULL, ts_hour, 'DEPEG',
+SELECT TO_HEX(SHA256(CONCAT('DEPEG|', asset_id, '|', ts_key))), asset_id, CAST(NULL AS STRING), ts_hour, 'DEPEG',
        IF(max_abs_peg_dev_bps >= 50, 'HIGH', 'MEDIUM'), max_abs_peg_dev_bps, 25.0, 'gcp', CURRENT_TIMESTAMP()
 FROM base
 WHERE max_abs_peg_dev_bps >= 25
 UNION ALL
-SELECT TO_HEX(SHA256(CONCAT('VOLATILITY|', asset_id, '|', ts_key))), asset_id, NULL, ts_hour, 'VOLATILITY',
+SELECT TO_HEX(SHA256(CONCAT('VOLATILITY|', asset_id, '|', ts_key))), asset_id, CAST(NULL AS STRING), ts_hour, 'VOLATILITY',
        IF(vol_ratio >= 3, 'HIGH', 'MEDIUM'), vol_ratio, 2.0, 'gcp', CURRENT_TIMESTAMP()
 FROM base
 WHERE vol_ratio >= 2 AND n_points >= 11;
