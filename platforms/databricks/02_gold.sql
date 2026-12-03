@@ -9,6 +9,11 @@
 
 -- COMMAND ----------
 
+-- Same time zone as BigQuery, so days and hours mean the same on both platforms
+SET TIME ZONE 'UTC';
+
+-- COMMAND ----------
+
 INSERT OVERWRITE workspace.pegwatch_gold.fct_fx_daily
 SELECT rate_date, currency_pair, rate, 'riksbank', 'databricks'
 FROM workspace.pegwatch_silver.fx_daily;
