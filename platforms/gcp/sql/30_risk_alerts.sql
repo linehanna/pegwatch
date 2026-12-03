@@ -54,7 +54,8 @@ SELECT
   ROUND(SAFE_DIVIDE(volatility_1h, volatility_24h), 4) AS vol_ratio,
   COALESCE(1.5 * confirmed_dev_bps, 0) AS peg_points,
   -- Volatility only scores for volatile assets (stablecoin tick flicker makes the ratio noisy)
-  IF(asset_type = 'volatile' AND n_returns >= 10,
+  -- Warm-up: the 24h baseline needs >= 1200 returns (~20 h of minute data) before it is trusted
+  IF(asset_type = 'volatile' AND n_returns >= 10 AND n24 >= 1200,
      LEAST(100, GREATEST(0, (SAFE_DIVIDE(volatility_1h, volatility_24h) - 1) * 50)), 0) AS vol_points,
   FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', ts_hour) AS ts_key
 FROM vol;
@@ -92,7 +93,7 @@ UNION ALL
 SELECT TO_HEX(SHA256(CONCAT('VOLATILITY|', asset_id, '|', ts_key))), asset_id, CAST(NULL AS STRING), ts_hour, 'VOLATILITY',
        IF(vol_ratio >= 3, 'HIGH', 'MEDIUM'), vol_ratio, 2.0, 'gcp', CURRENT_TIMESTAMP()
 FROM hourly_inputs
-WHERE asset_type = 'volatile' AND vol_ratio >= 2 AND n_points >= 11;
+WHERE asset_type = 'volatile' AND vol_ratio >= 2 AND n_points >= 11 AND n24 >= 1200;
 
 -- ---------------------------------------------------------------------------
 -- Freshness: write the status, then FAIL the run if anything is stale

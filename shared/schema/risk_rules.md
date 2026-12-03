@@ -19,7 +19,8 @@ Implemented identically in `platforms/gcp/sql/30_risk_alerts.sql` and
 confirmed_dev = max over the hour of min(|dev_t|, |dev_t-1|)   (previous point <= 10 min earlier)
 peg_points = 1.5 * confirmed_dev                  (stablecoins; 0 for volatile assets)
 vol_ratio  = volatility_1h / volatility_24h
-vol_points = clamp((vol_ratio - 1) * 50, 0, 100)  (VOLATILE assets only; normal hour = 0, 2x usual = 50, 3x = 100)
+vol_points = clamp((vol_ratio - 1) * 50, 0, 100)  (VOLATILE assets only; normal hour = 0, 2x usual = 50, 3x = 100;
+                                                   0 during warm-up: needs >= 1200 returns in the 24h window)
 risk_score = round(min(100, max(peg_points, vol_points)))
 ```
 
@@ -43,12 +44,18 @@ Most likely one bad print in CoinGecko's aggregate. A deviation now has to hold 
 consecutive points before it scores or alerts. The raw spike stays visible in
 `max_abs_peg_dev_bps`.
 
+**Why a warm-up period** (decided 2026-12-03): the platforms started collecting 25 minutes
+apart. In the first 24 hours the volatility baseline is built on a partial window, so two
+borderline ETH hours on 27 Nov scored 60-61 (HIGH) on GCP but just under on Databricks.
+Every hour after the first day matched exactly. Volatility now only scores once the 24h
+window holds >= 1200 returns (~20 hours of minute data).
+
 ## fct_alert
 
 | alert_type | Fires when | severity | metric_value | threshold |
 |---|---|---|---|---|
 | DEPEG | Stablecoins: `confirmed_dev >= 25` in an hour | HIGH if >= 50, else MEDIUM | confirmed deviation (bps) | 25 |
-| VOLATILITY | Volatile assets only: `vol_ratio >= 2` in an hour, and the hour has >= 11 price points | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
+| VOLATILITY | Volatile assets only: `vol_ratio >= 2` in an hour, the hour has >= 11 price points, and the 24h window has >= 1200 returns (warm-up) | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
 
 `ts` = start of the hour (UTC).
 `alert_id = sha256("<alert_type>|<asset_id>|<ts as yyyy-MM-ddTHH:mm:ssZ>")` as lowercase hex,

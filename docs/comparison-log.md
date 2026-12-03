@@ -28,6 +28,7 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-02 | GCP | Silver + gold (price) | ~1.5 | External tables, silver + gold SQL, EURC data-quality fix and backfill |
 | 2026-12-02 | GCP | Scheduled transforms | ~0.5 | BigQuery scheduled query (silver + gold hourly at :20) via Terraform |
 | 2026-12-02 | Databricks | Silver + gold (price) | ~1 | Lakeflow pipeline (Auto Loader bronze, MV silver), gold SQL port, hourly job; gap investigation + candle backfill |
+| 2026-12-03 | Both | Risk metrics + alerts + freshness | ~1.5 | fct_risk_hourly, fct_alert, ops_freshness with failure emails on both platforms; three rule refinements |
 
 ## Observations
 
@@ -71,6 +72,11 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-02 | Databricks | 2 Dev time | Pipeline reads the asset list straight from shared/assets.py; BigQuery needs its own copy in SQL |
 | 2026-12-02 | Databricks | 3 Data freshness | Bronze is incremental (Auto Loader reads only new files); BigQuery external tables re-read all files each hour |
 | 2026-12-02 | Shared | 8 Fit for a bank | Need a freshness check that alerts when data stops arriving; the gap was only found by comparing platforms |
+| 2026-12-03 | Both | 8 Fit for a bank | Alerts identical on both platforms (22 VOLATILITY, 0 DEPEG); every risk hour after the first day identical to the point |
+| 2026-12-03 | Both | 8 Fit for a bank | Rule v1 flagged USDC at score 100 from tick-size noise; volatility now scores for volatile assets only |
+| 2026-12-03 | Shared | 8 Fit for a bank | DATA QUALITY: single CoinGecko point at 09:55 UTC showed USDC -27.8 / EURC -40 bps, back to normal 5 min later; USDT (Coinbase) barely moved. Depeg now needs a confirmed (2-point) deviation |
+| 2026-12-03 | Both | 8 Fit for a bank | Different start times (25 min) gave different 24h baselines in day 1 (2 borderline ETH hours). Added a warm-up rule |
+| 2026-12-03 | Both | 3 Data freshness | Freshness check fails the run on purpose -> failure email (BigQuery DTS email_preferences, Databricks job on_failure) |
 
 ## Limits hit
 

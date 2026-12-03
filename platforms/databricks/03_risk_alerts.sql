@@ -59,7 +59,8 @@ SELECT
   *,
   round(try_divide(volatility_1h, volatility_24h), 4) AS vol_ratio,
   coalesce(1.5 * confirmed_dev_bps, 0) AS peg_points,
-  IF(asset_type = 'volatile' AND n_returns >= 10,
+  -- Warm-up: the 24h baseline needs >= 1200 returns (~20 h of minute data) before it is trusted
+  IF(asset_type = 'volatile' AND n_returns >= 10 AND n24 >= 1200,
      least(100, greatest(0, (try_divide(volatility_1h, volatility_24h) - 1) * 50)), 0) AS vol_points,
   date_format(ts_hour, "yyyy-MM-dd'T'HH:mm:ss'Z'") AS ts_key
 FROM vol;
@@ -97,7 +98,7 @@ UNION ALL
 SELECT sha2(concat('VOLATILITY|', asset_id, '|', ts_key), 256), asset_id, CAST(NULL AS STRING), ts_hour, 'VOLATILITY',
        IF(vol_ratio >= 3, 'HIGH', 'MEDIUM'), vol_ratio, 2.0, 'databricks', current_timestamp()
 FROM hourly_inputs
-WHERE asset_type = 'volatile' AND vol_ratio >= 2 AND n_points >= 11;
+WHERE asset_type = 'volatile' AND vol_ratio >= 2 AND n_points >= 11 AND n24 >= 1200;
 
 -- COMMAND ----------
 
