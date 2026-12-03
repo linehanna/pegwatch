@@ -3,7 +3,7 @@
 # MAGIC # Setup: silver + gold transform (run once, safe to re-run)
 # MAGIC 1. Creates the `pegwatch_silver` schema
 # MAGIC 2. Creates or updates the Lakeflow pipeline `pegwatch-transform` (bronze -> silver)
-# MAGIC 3. Creates or updates the job `pegwatch-transform-hourly`: pipeline, `02_gold`, `03_risk_alerts`, hourly at :25, email on failure
+# MAGIC 3. Creates or updates the job `pegwatch-transform-hourly`: pipeline, `02_gold`, `02b_payments`, `03_risk_alerts`, hourly at :25, email on failure
 
 # COMMAND ----------
 
@@ -18,6 +18,7 @@ here = os.getcwd()                                         # /Workspace/Users/<y
 repo_root = os.path.abspath(os.path.join(here, "..", ".."))
 pipeline_file = os.path.join(here, "pipeline", "transform_pipeline.py")
 gold_notebook = os.path.join(here, "02_gold").removeprefix("/Workspace")
+payments_notebook = os.path.join(here, "02b_payments").removeprefix("/Workspace")
 risk_notebook = os.path.join(here, "03_risk_alerts").removeprefix("/Workspace")
 my_email = w.current_user.me().user_name  # failure emails go here
 
@@ -63,8 +64,14 @@ tasks = [
         timeout_seconds=900,
     ),
     jobs.Task(
-        task_key="risk_alerts",
+        task_key="payments",
         depends_on=[jobs.TaskDependency(task_key="gold")],
+        notebook_task=jobs.NotebookTask(notebook_path=payments_notebook),
+        timeout_seconds=900,
+    ),
+    jobs.Task(
+        task_key="risk_alerts",
+        depends_on=[jobs.TaskDependency(task_key="payments")],
         notebook_task=jobs.NotebookTask(notebook_path=risk_notebook),
         timeout_seconds=900,
     ),

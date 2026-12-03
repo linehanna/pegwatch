@@ -30,6 +30,7 @@ resource "google_bigquery_data_transfer_config" "transform_hourly" {
     query = join("\n\n", [
       file("${path.module}/../sql/10_silver.sql"),
       file("${path.module}/../sql/20_gold.sql"),
+      file("${path.module}/../sql/25_payments.sql"),
       file("${path.module}/../sql/30_risk_alerts.sql"),
     ])
   }

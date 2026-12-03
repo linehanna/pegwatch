@@ -57,10 +57,26 @@ window holds >= 1200 returns (~20 hours of minute data).
 | DEPEG | Stablecoins: `confirmed_dev >= 25` in an hour | HIGH if >= 50, else MEDIUM | confirmed deviation (bps) | 25 |
 | VOLATILITY | Volatile assets only: `vol_ratio >= 2` in an hour, the hour has >= 11 price points, and the 24h window has >= 1200 returns (warm-up) | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
 
-`ts` = start of the hour (UTC).
-`alert_id = sha256("<alert_type>|<asset_id>|<ts as yyyy-MM-ddTHH:mm:ssZ>")` as lowercase hex,
-so the same alert has the same id on both platforms.
-PAYMENT_ANOMALY and MICA_BREACH come with the synthetic payments.
+| PAYMENT_ANOMALY | `anomaly_score >= 3` | HIGH if >= 5, else MEDIUM | anomaly_score | 3 |
+| MICA_BREACH | Stablecoin payment where the coin's issuer is not MiCA-authorised (dim_asset, from the real ESMA register) OR the provider is not authorised | HIGH | NULL | NULL |
+
+For DEPEG and VOLATILITY, `ts` = start of the hour (UTC); for payment alerts, `ts` = payment time.
+`alert_id = sha256("<alert_type>|<asset_id>|<ts as yyyy-MM-ddTHH:mm:ssZ>")` for market alerts and
+`sha256("<alert_type>|<payment_id>")` for payment alerts, as lowercase hex, so the same alert has
+the same id on both platforms.
+
+## fct_payment (synthetic payments)
+
+```
+amount_sek    = amount converted with the Riksbank rate of the payment day (as-of, carried over weekends)
+z             = (ln(amount_sek) - mean) / std_dev, over ALL EARLIER payments of the same client
+                (needs >= 5 earlier payments, else 0; negative z counts as 0)
+anomaly_score = round(z + (3 if sent 00:00-04:59 UTC else 0), 4)
+```
+
+The generator plants situations (`planted_label` in silver, not in gold) so alert quality
+can be measured: large_amount and night_time should become PAYMENT_ANOMALY, usdt_route
+and bad_provider should become MICA_BREACH.
 
 ## Freshness check (ops_freshness)
 

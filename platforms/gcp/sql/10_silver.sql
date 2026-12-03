@@ -116,3 +116,44 @@ SELECT JSON_VALUE(payload) AS csv_text, endpoint, fetched_at
 FROM `pegwatch.pegwatch_bronze.esma_mica_emt`
 WHERE status_code = 200
 QUALIFY ROW_NUMBER() OVER (ORDER BY fetched_at DESC) = 1;
+
+-- ---------------------------------------------------------------------------
+-- Synthetic clients (latest generator output) and payments (one row per payment_id)
+-- ALL DATA IS FICTIONAL. planted_label = what the generator planted (for evaluation only)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE TABLE `pegwatch.pegwatch_silver.clients` AS
+WITH latest AS (
+  SELECT payload, fetched_at
+  FROM `pegwatch.pegwatch_bronze.synthetic_clients`
+  WHERE status_code = 200
+  QUALIFY ROW_NUMBER() OVER (ORDER BY fetched_at DESC) = 1
+)
+SELECT
+  JSON_VALUE(c, '$.client_id') AS client_id,
+  JSON_VALUE(c, '$.company_name') AS company_name,
+  JSON_VALUE(c, '$.country') AS country,
+  JSON_VALUE(c, '$.segment') AS segment,
+  CAST(JSON_VALUE(c, '$.is_synthetic') AS BOOL) AS is_synthetic
+FROM latest CROSS JOIN UNNEST(JSON_QUERY_ARRAY(latest.payload)) AS c;
+
+CREATE OR REPLACE TABLE `pegwatch.pegwatch_silver.payments`
+PARTITION BY DATE(ts)
+CLUSTER BY client_id
+AS
+SELECT
+  JSON_VALUE(p, '$.payment_id') AS payment_id,
+  JSON_VALUE(p, '$.client_id') AS client_id,
+  TIMESTAMP(JSON_VALUE(p, '$.ts')) AS ts,
+  CAST(JSON_VALUE(p, '$.amount') AS NUMERIC) AS amount,
+  JSON_VALUE(p, '$.currency') AS currency,
+  JSON_VALUE(p, '$.rail') AS rail,
+  JSON_VALUE(p, '$.asset_id') AS asset_id,
+  JSON_VALUE(p, '$.provider') AS provider,
+  CAST(JSON_VALUE(p, '$.provider_mica_authorised') AS BOOL) AS provider_mica_authorised,
+  CAST(JSON_VALUE(p, '$.is_synthetic') AS BOOL) AS is_synthetic,
+  JSON_VALUE(p, '$._label') AS planted_label,
+  b.fetched_at
+FROM `pegwatch.pegwatch_bronze.synthetic_payments` AS b
+CROSS JOIN UNNEST(JSON_QUERY_ARRAY(b.payload)) AS p
+WHERE b.status_code = 200
+QUALIFY ROW_NUMBER() OVER (PARTITION BY payment_id ORDER BY b.fetched_at DESC) = 1;

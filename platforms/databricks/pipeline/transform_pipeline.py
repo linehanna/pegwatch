@@ -44,6 +44,8 @@ BRONZE_SOURCES = {
     "riksbank_fx_latest": "riksbank/fx_latest",
     "esma_mica_emt": "esma/mica_emt",
     "esma_mica_casp": "esma/mica_casp",
+    "synthetic_clients": "synthetic/clients",
+    "synthetic_payments": "synthetic/payments",
 }
 
 
@@ -178,3 +180,51 @@ def fx_daily():
 def mica_emt_latest():
     emt = bronze("esma_mica_emt").select(F.col("payload").alias("csv_text"), "endpoint", "fetched_at")
     return latest_per(emt.withColumn("_k", F.lit(1)), ["_k"]).drop("_k")
+
+
+# ---------------------------------------------------------------------------
+# Synthetic clients and payments. ALL DATA IS FICTIONAL.
+# planted_label = what the generator planted (for evaluating alerts only)
+# ---------------------------------------------------------------------------
+CLIENTS_SCHEMA = (
+    "array<struct<client_id:string,company_name:string,country:string,segment:string,"
+    "typical_amount_eur:double,is_synthetic:boolean>>"
+)
+PAYMENTS_SCHEMA = (
+    "array<struct<payment_id:string,client_id:string,ts:string,amount:string,currency:string,rail:string,"
+    "asset_id:string,provider:string,provider_mica_authorised:boolean,is_synthetic:boolean,_label:string>>"
+)
+
+
+@dlt.table(name="pegwatch_silver.clients", comment="Synthetic clients (latest generator output). Fictional.")
+def clients():
+    latest = latest_per(bronze("synthetic_clients").withColumn("_k", F.lit(1)), ["_k"])
+    return latest.select(F.explode(F.from_json("payload", CLIENTS_SCHEMA)).alias("c")).select(
+        "c.client_id", "c.company_name", "c.country", "c.segment", "c.is_synthetic"
+    )
+
+
+@dlt.table(
+    name="pegwatch_silver.payments",
+    comment="Synthetic payments, one row per payment_id. Fictional.",
+    cluster_by=["client_id", "ts"],
+)
+def payments():
+    rows = bronze("synthetic_payments").select(
+        "fetched_at", F.explode(F.from_json("payload", PAYMENTS_SCHEMA)).alias("p")
+    )
+    flat = rows.select(
+        F.col("p.payment_id").alias("payment_id"),
+        F.col("p.client_id").alias("client_id"),
+        F.to_timestamp("p.ts").alias("ts"),
+        F.col("p.amount").cast(DEC).alias("amount"),
+        F.col("p.currency").alias("currency"),
+        F.col("p.rail").alias("rail"),
+        F.col("p.asset_id").alias("asset_id"),
+        F.col("p.provider").alias("provider"),
+        F.col("p.provider_mica_authorised").alias("provider_mica_authorised"),
+        F.col("p.is_synthetic").alias("is_synthetic"),
+        F.col("p._label").alias("planted_label"),
+        "fetched_at",
+    )
+    return latest_per(flat, ["payment_id"])
