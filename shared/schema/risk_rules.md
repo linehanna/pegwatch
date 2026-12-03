@@ -16,7 +16,8 @@ Implemented identically in `platforms/gcp/sql/30_risk_alerts.sql` and
 ### Risk score (0-100)
 
 ```
-peg_points = 1.5 * max_abs_peg_dev_bps            (stablecoins; 0 for volatile assets)
+confirmed_dev = max over the hour of min(|dev_t|, |dev_t-1|)   (previous point <= 10 min earlier)
+peg_points = 1.5 * confirmed_dev                  (stablecoins; 0 for volatile assets)
 vol_ratio  = volatility_1h / volatility_24h
 vol_points = clamp((vol_ratio - 1) * 50, 0, 100)  (VOLATILE assets only; normal hour = 0, 2x usual = 50, 3x = 100)
 risk_score = round(min(100, max(peg_points, vol_points)))
@@ -35,11 +36,18 @@ price barely moves, so tick-size flicker (0.9999 <-> 0.9998) makes the 1h/24h vo
 ratio jump. In v0 this gave USDC risk score 100 in hours where it never left 6 bps of
 its peg. For a stablecoin, the risk IS the peg deviation.
 
+**Why a deviation must be confirmed** (decided 2026-12-03): on 3 Dec at 09:55 UTC,
+CoinGecko showed USDC at -27.8 bps and EURC at -40 bps for ONE 5-minute point, then both
+snapped back to normal (-10 / -14). USDT on Coinbase only moved from -17.6 to -20.8.
+Most likely one bad print in CoinGecko's aggregate. A deviation now has to hold for two
+consecutive points before it scores or alerts. The raw spike stays visible in
+`max_abs_peg_dev_bps`.
+
 ## fct_alert
 
 | alert_type | Fires when | severity | metric_value | threshold |
 |---|---|---|---|---|
-| DEPEG | `max_abs_peg_dev_bps >= 25` in an hour | HIGH if >= 50, else MEDIUM | max abs deviation (bps) | 25 |
+| DEPEG | Stablecoins: `confirmed_dev >= 25` in an hour | HIGH if >= 50, else MEDIUM | confirmed deviation (bps) | 25 |
 | VOLATILITY | Volatile assets only: `vol_ratio >= 2` in an hour, and the hour has >= 11 price points | HIGH if >= 3, else MEDIUM | vol_ratio (4 decimals) | 2 |
 
 `ts` = start of the hour (UTC).
