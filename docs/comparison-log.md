@@ -29,6 +29,7 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-02 | GCP | Scheduled transforms | ~0.5 | BigQuery scheduled query (silver + gold hourly at :20) via Terraform |
 | 2026-12-02 | Databricks | Silver + gold (price) | ~1 | Lakeflow pipeline (Auto Loader bronze, MV silver), gold SQL port, hourly job; gap investigation + candle backfill |
 | 2026-12-03 | Both | Risk metrics + alerts + freshness | ~1.5 | fct_risk_hourly, fct_alert, ops_freshness with failure emails on both platforms; three rule refinements |
+| 2026-12-03 | Both | Synthetic payments + payment alerts | ~1.5 | Deterministic generator (50 clients, ~240 payments/weekday), silver + gold + PAYMENT_ANOMALY / MICA_BREACH on both platforms |
 
 ## Observations
 
@@ -77,6 +78,9 @@ Write a line every time you notice something about either platform. The final co
 | 2026-12-03 | Shared | 8 Fit for a bank | DATA QUALITY: single CoinGecko point at 09:55 UTC showed USDC -27.8 / EURC -40 bps, back to normal 5 min later; USDT (Coinbase) barely moved. Depeg now needs a confirmed (2-point) deviation |
 | 2026-12-03 | Both | 8 Fit for a bank | Different start times (25 min) gave different 24h baselines in day 1 (2 borderline ETH hours). Added a warm-up rule |
 | 2026-12-03 | Both | 3 Data freshness | Freshness check fails the run on purpose -> failure email (BigQuery DTS email_preferences, Databricks job on_failure) |
+| 2026-12-03 | Shared | 2 Dev time | Generator is seeded per day, so both platforms generate identical payments; no data has to be copied between platforms |
+| 2026-12-03 | GCP | 8 Fit for a bank | ALERT QUALITY (7 days, 1,429 payments): MICA_BREACH 45/45 caught, 0 false. PAYMENT_ANOMALY: night 19/19, large 16/25, 6 false alarms on 1,340 normal (0.45%). Precision 85% |
+| 2026-12-03 | GCP | 8 Fit for a bank | 5 of 9 missed large payments were warm-up (client had < 5 earlier payments, 26-27 Nov). After warm-up: large 16/20 (80%), anomaly recall 35/39 (90%). 4 real misses = target for the ML model |
 
 ## Limits hit
 
