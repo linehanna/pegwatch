@@ -24,8 +24,10 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
+from . import synthetic
 from .assets import ASSETS
 from .clients import CoinbaseClient, CoinGeckoClient, EsmaMicaClient, RiksbankClient
+from .http import RawRecord
 from .sinks import Sink, sink_from_uri
 
 CANDLE_LOOKBACK = timedelta(minutes=65)
@@ -54,8 +56,26 @@ class Run:
             log("step_failed", job=self.job, step=name, error=f"{type(exc).__name__}: {exc}")
 
 
+def synthetic_records(day) -> list[RawRecord]:
+    """Clients + one day of payments as bronze records (source = synthetic)."""
+    common = {"generator_version": synthetic.GENERATOR_VERSION}
+    return [
+        RawRecord(source="synthetic", dataset="clients", endpoint="pegwatch_shared.synthetic",
+                  params=common, status_code=200, payload=synthetic.clients_as_dicts()),
+        RawRecord(source="synthetic", dataset="payments", endpoint="pegwatch_shared.synthetic",
+                  params={**common, "date": day.isoformat()}, status_code=200,
+                  payload=synthetic.generate_payments(day)),
+    ]
+
+
 def market_hourly(run: Run) -> None:
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+
+    # Yesterday's synthetic payments, generated during the night runs (00-05 UTC).
+    # Several runs write the same deterministic data; silver keeps one copy per payment_id.
+    if now.hour < 6:
+        yesterday = (now - timedelta(days=1)).date()
+        run.step("synthetic_payments", lambda: synthetic_records(yesterday))
 
     cg = CoinGeckoClient()
     run.step("coingecko_simple_price", lambda: [cg.simple_price()])
@@ -115,6 +135,13 @@ def backfill_candles_48h(run: Run) -> None:
             )
 
 
+def payments_backfill(run: Run) -> None:
+    """One-off: synthetic payments for every day from START_DATE to yesterday."""
+    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).date()
+    for day in synthetic.days_between(synthetic.START_DATE, yesterday):
+        run.step(f"synthetic_payments_{day.isoformat()}", lambda d=day: synthetic_records(d))
+
+
 def fx_daily(run: Run) -> None:
     rb = RiksbankClient()
     for pair in ("USDSEK", "EURSEK"):
@@ -132,6 +159,7 @@ JOBS: dict[str, Callable[[Run], None]] = {
     "mica_weekly": mica_weekly,
     "backfill_7d": backfill_7d,
     "backfill_candles_48h": backfill_candles_48h,
+    "payments_backfill": payments_backfill,
 }
 
 

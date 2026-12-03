@@ -14,6 +14,8 @@ locals {
     riksbank_fx_latest     = "riksbank/fx_latest"
     esma_mica_emt          = "esma/mica_emt"
     esma_mica_casp         = "esma/mica_casp"
+    synthetic_clients      = "synthetic/clients"
+    synthetic_payments     = "synthetic/payments"
   }
 
   # The RawRecord envelope (shared/pegwatch_shared/http.py)
