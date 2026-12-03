@@ -1,0 +1,127 @@
+-- PegWatch risk metrics, alerts and freshness check (BigQuery).
+-- Rules: shared/schema/risk_rules.md. Run after 20_gold.sql.
+
+-- ---------------------------------------------------------------------------
+-- fct_risk_hourly
+-- ---------------------------------------------------------------------------
+DELETE FROM `pegwatch.pegwatch_gold.fct_risk_hourly` WHERE TRUE;
+INSERT INTO `pegwatch.pegwatch_gold.fct_risk_hourly`
+  (asset_id, ts_hour, avg_peg_dev_bps, max_abs_peg_dev_bps, volatility_1h, volatility_24h,
+   volume_usd_1h, risk_score, risk_level, platform, computed_at)
+WITH returns AS (
+  SELECT
+    asset_id, ts_minute, peg_deviation_bps, volume_usd,
+    LN(CAST(COALESCE(price_in_peg, price_usd) AS FLOAT64)
+       / CAST(LAG(COALESCE(price_in_peg, price_usd)) OVER w AS FLOAT64)) AS log_ret,
+    TIMESTAMP_DIFF(ts_minute, LAG(ts_minute) OVER w, MINUTE) AS gap_min
+  FROM `pegwatch.pegwatch_gold.fct_price_minute`
+  WINDOW w AS (PARTITION BY asset_id ORDER BY ts_minute)
+),
+hourly AS (
+  SELECT
+    asset_id,
+    TIMESTAMP_TRUNC(ts_minute, HOUR) AS ts_hour,
+    AVG(peg_deviation_bps) AS avg_peg_dev_bps,
+    MAX(ABS(peg_deviation_bps)) AS max_abs_peg_dev_bps,
+    STDDEV_SAMP(IF(gap_min <= 10, log_ret, NULL)) AS volatility_1h,
+    COUNTIF(gap_min <= 10 AND log_ret IS NOT NULL) AS n,
+    SUM(IF(gap_min <= 10, log_ret, 0)) AS s1,
+    SUM(IF(gap_min <= 10, log_ret * log_ret, 0)) AS s2,
+    SUM(volume_usd) AS volume_usd_1h
+  FROM returns
+  GROUP BY asset_id, ts_hour
+),
+rolling AS (
+  SELECT
+    *,
+    SUM(n)  OVER w24 AS n24,
+    SUM(s1) OVER w24 AS s1_24,
+    SUM(s2) OVER w24 AS s2_24
+  FROM hourly
+  WINDOW w24 AS (PARTITION BY asset_id ORDER BY UNIX_SECONDS(ts_hour) RANGE BETWEEN 82800 PRECEDING AND CURRENT ROW)
+),
+scored AS (
+  SELECT
+    *,
+    IF(n24 > 1, SQRT(GREATEST((s2_24 - s1_24 * s1_24 / n24) / (n24 - 1), 0)), NULL) AS volatility_24h
+  FROM rolling
+),
+points AS (
+  SELECT
+    *,
+    COALESCE(1.5 * max_abs_peg_dev_bps, 0) AS peg_points,
+    IF(n >= 10, LEAST(100, GREATEST(0, (SAFE_DIVIDE(volatility_1h, volatility_24h) - 1) * 50)), 0) AS vol_points
+  FROM scored
+)
+SELECT
+  asset_id, ts_hour, avg_peg_dev_bps, max_abs_peg_dev_bps, volatility_1h, volatility_24h, volume_usd_1h,
+  CAST(ROUND(LEAST(100, GREATEST(peg_points, COALESCE(vol_points, 0)))) AS INT64) AS risk_score,
+  CASE
+    WHEN ROUND(LEAST(100, GREATEST(peg_points, COALESCE(vol_points, 0)))) >= 60 THEN 'HIGH'
+    WHEN ROUND(LEAST(100, GREATEST(peg_points, COALESCE(vol_points, 0)))) >= 30 THEN 'MEDIUM'
+    ELSE 'LOW'
+  END AS risk_level,
+  'gcp', CURRENT_TIMESTAMP()
+FROM points;
+
+-- ---------------------------------------------------------------------------
+-- fct_alert: DEPEG and VOLATILITY (payment alerts come later, so only these types are replaced)
+-- ---------------------------------------------------------------------------
+DELETE FROM `pegwatch.pegwatch_gold.fct_alert` WHERE alert_type IN ('DEPEG', 'VOLATILITY');
+INSERT INTO `pegwatch.pegwatch_gold.fct_alert`
+  (alert_id, asset_id, payment_id, ts, alert_type, severity, metric_value, threshold, platform, created_at)
+WITH points_per_hour AS (
+  SELECT asset_id, TIMESTAMP_TRUNC(ts_minute, HOUR) AS ts_hour, COUNT(*) AS n_points
+  FROM `pegwatch.pegwatch_gold.fct_price_minute`
+  GROUP BY asset_id, ts_hour
+),
+base AS (
+  SELECT
+    r.asset_id, r.ts_hour, r.max_abs_peg_dev_bps, r.volatility_1h, r.volatility_24h, c.n_points,
+    ROUND(SAFE_DIVIDE(r.volatility_1h, r.volatility_24h), 4) AS vol_ratio,
+    FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', r.ts_hour) AS ts_key
+  FROM `pegwatch.pegwatch_gold.fct_risk_hourly` AS r
+  JOIN points_per_hour AS c USING (asset_id, ts_hour)
+)
+SELECT TO_HEX(SHA256(CONCAT('DEPEG|', asset_id, '|', ts_key))), asset_id, NULL, ts_hour, 'DEPEG',
+       IF(max_abs_peg_dev_bps >= 50, 'HIGH', 'MEDIUM'), max_abs_peg_dev_bps, 25.0, 'gcp', CURRENT_TIMESTAMP()
+FROM base
+WHERE max_abs_peg_dev_bps >= 25
+UNION ALL
+SELECT TO_HEX(SHA256(CONCAT('VOLATILITY|', asset_id, '|', ts_key))), asset_id, NULL, ts_hour, 'VOLATILITY',
+       IF(vol_ratio >= 3, 'HIGH', 'MEDIUM'), vol_ratio, 2.0, 'gcp', CURRENT_TIMESTAMP()
+FROM base
+WHERE vol_ratio >= 2 AND n_points >= 11;
+
+-- ---------------------------------------------------------------------------
+-- Freshness: write the status, then FAIL the run if anything is stale
+-- (a failed scheduled query sends an email to the transfer owner)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE TABLE `pegwatch.pegwatch_silver.ops_freshness` AS
+WITH latest AS (
+  SELECT 'coinbase_candles' AS data, MAX(ts_minute) AS newest, 120 AS max_age_minutes
+  FROM `pegwatch.pegwatch_gold.fct_price_minute` WHERE source = 'coinbase'
+  UNION ALL
+  SELECT 'coingecko_points', MAX(ts_minute), 120
+  FROM `pegwatch.pegwatch_gold.fct_price_minute` WHERE source = 'coingecko'
+  UNION ALL
+  SELECT 'riksbank_fx', TIMESTAMP(MAX(rate_date)), 4 * 24 * 60
+  FROM `pegwatch.pegwatch_gold.fct_fx_daily`
+  UNION ALL
+  SELECT 'esma_mica', MAX(fetched_at), 8 * 24 * 60
+  FROM `pegwatch.pegwatch_silver.mica_emt_latest`
+)
+SELECT
+  data, newest, max_age_minutes,
+  TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), newest, MINUTE) AS age_minutes,
+  newest IS NULL OR TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), newest, MINUTE) > max_age_minutes AS is_stale,
+  'gcp' AS platform,
+  CURRENT_TIMESTAMP() AS checked_at
+FROM latest;
+
+SELECT IF(
+  (SELECT COUNT(*) FROM `pegwatch.pegwatch_silver.ops_freshness` WHERE is_stale) > 0,
+  ERROR((SELECT CONCAT('STALE DATA: ', STRING_AGG(CONCAT(data, ' age ', CAST(age_minutes AS STRING), ' min'), ', '))
+         FROM `pegwatch.pegwatch_silver.ops_freshness` WHERE is_stale)),
+  'all data fresh'
+) AS freshness;
