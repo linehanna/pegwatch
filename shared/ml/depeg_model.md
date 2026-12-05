@@ -59,3 +59,22 @@ high/low = max/min of the hour's prices, volume = sum). Caveats: USDC and EURC c
 CoinGecko 5-minute points without volume, so `volume_ratio` is missing (imputed) and
 `range_bps` is coarser than for Coinbase candles. The model was trained on USD-pegged coins;
 using it for EURC assumes depeg dynamics look similar in EUR.
+
+## Threshold rule
+
+`auto_class_weights` / balanced weights inflate probabilities, so 0.5 is not a real 50 %.
+The alert threshold is the **99th percentile of the probability on calm (< 50 bps), normal 2022
+hours**, i.e. at most 1 % false alarms on training data. Never tuned on 2023.
+
+## Results: BigQuery ML (5 Dec 2026)
+
+| Metric (2023 test set) | Threshold 0.5 | Threshold 0.741 (from 2022) |
+|---|---|---|
+| Onset hours caught | 13/13 | **8/13** |
+| False alarms (calm hours) | 2,970 | **81** |
+| False alarms per coin-week | 28.7 | **0.78** |
+
+- Overall ROC AUC 0.998 (inflated by easy "already off-peg" hours); **calm-hour AUC 0.989**
+- SVB: the alarm fired at **Sat 11 Mar 00:00 UTC, 3 hours before DAI crossed 50 bps** (03:00, -300 bps),
+  and stayed on. One extra alarm on Fri 12:00 (volume spike on the day the SVB news broke).
+- Lesson: at 0.5 the model looked perfect (recall 1.0) and was useless (precision 4 %).

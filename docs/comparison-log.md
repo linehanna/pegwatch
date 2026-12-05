@@ -92,3 +92,12 @@ Write a line every time you notice something about either platform. The final co
 | 2026-11-26 | Shared | CoinGecko Demo history limited to 365 days (2023 USDC depeg out of reach) | Use Coinbase candles for older history |
 | 2026-11-26 | Shared | Riksbank keyless limit 5 calls/min | Client waits 13 s between calls; daily job needs only 2 calls |
 | 2026-12-02 | Databricks | Free Edition scheduler silently skipped ~24 h of hourly runs (cause not confirmed; possibly fair-use limits) | Coinbase 48 h candle backfill job; freshness monitoring planned |
+
+## 2026-12-05: Depeg model on GCP (BigQuery ML)
+
+- History: Coinbase hourly candles 2022-2023 (DAI-USD, USDT-USD) via the `history_hourly` job; 3 real episodes.
+- BigQuery ML logistic regression trained in about 1 minute on about 17k rows, entirely in SQL, at no cost.
+- Pitfall: `auto_class_weights` gives inflated probabilities. At 0.5: 2,970 false alarms in 2023. Fixed by choosing
+  the threshold on 2022 calm hours (99th pct = 0.741), giving 0.78 false alarms per coin-week and 8/13 onsets caught.
+- Calm-hour AUC had to be computed by hand (Mann-Whitney with RANK); ML.EVALUATE only gives the overall AUC.
+- SVB: the alarm fired 3 hours before DAI depegged. See shared/ml/depeg_model.md.
