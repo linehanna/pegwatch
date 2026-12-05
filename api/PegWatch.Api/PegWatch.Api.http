@@ -1,0 +1,31 @@
+### PegWatch Decision API. Open in VS Code (REST Client) or Visual Studio and click "Send Request".
+@api = http://localhost:5080/api
+
+### Data freshness (default backend = gcp)
+GET {{api}}/health
+
+### Same on Databricks
+GET {{api}}/health?backend=databricks
+
+### Decision view: one status per stablecoin
+GET {{api}}/signals
+
+GET {{api}}/signals?backend=databricks
+
+### Both platforms side by side, with timings and a diff
+GET {{api}}/compare/signals
+
+### Assets with MiCA status
+GET {{api}}/assets
+
+### EURC prices, last 24 h
+GET {{api}}/prices/eurc?hours=24
+
+### Latest hourly risk per asset
+GET {{api}}/risk/latest
+
+### DEPEG alerts, last 48 h
+GET {{api}}/alerts?hours=48&type=DEPEG
+
+### Stress index for EURC, last 48 h
+GET {{api}}/depeg/eurc?hours=48

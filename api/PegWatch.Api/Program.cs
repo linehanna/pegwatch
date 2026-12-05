@@ -1,0 +1,159 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using PegWatch.Api.Data;
+using PegWatch.Api.Domain;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<BigQueryOptions>(builder.Configuration.GetSection("BigQuery"));
+builder.Services.Configure<DatabricksOptions>(builder.Configuration.GetSection("Databricks"));
+builder.Services.AddHttpClient(DatabricksGoldStore.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(120));
+
+// One store per platform; the request picks one with ?backend=gcp|databricks
+builder.Services.AddKeyedSingleton<IGoldStore, BigQueryGoldStore>("gcp");
+builder.Services.AddKeyedSingleton<IGoldStore, DatabricksGoldStore>("databricks");
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<GoldService>();
+
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
+    .AllowAnyHeader().WithMethods("GET")
+    .WithExposedHeaders("X-PegWatch-Backend", "X-Query-Ms")));
+
+var app = builder.Build();
+app.UseExceptionHandler();
+app.UseCors();
+
+var defaultBackend = app.Configuration["PegWatch:DefaultBackend"] ?? "gcp";
+string[] backends = ["gcp", "databricks"];
+
+app.MapGet("/", () => Results.Ok(new
+{
+    name = "PegWatch Decision API",
+    backends,
+    defaultBackend,
+    endpoints = new[]
+    {
+        "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
+        "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
+    },
+    hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
+}));
+
+var api = app.MapGroup("/api");
+
+api.MapGet("/health", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(new { backend = s.Name, freshness = await gold.FreshnessAsync(s, ct) })));
+
+api.MapGet("/assets", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(await gold.AssetsAsync(s, ct))));
+
+api.MapGet("/prices/{assetId}", (HttpContext ctx, GoldService gold, string assetId, string? backend, int? hours, CancellationToken ct) =>
+    !ValidId(assetId) ? Bad("Invalid asset id")
+        : Run(ctx, backend, async s => Results.Ok(await gold.PricesAsync(s, assetId, Clamp(hours, 24, 168), ct))));
+
+api.MapGet("/risk/latest", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(await gold.LatestRiskAsync(s, ct))));
+
+api.MapGet("/alerts", (HttpContext ctx, GoldService gold, string? backend, int? hours, string? type, CancellationToken ct) =>
+    type is not null && !Regex.IsMatch(type, "^[A-Z_]{1,30}$") ? Bad("Invalid alert type")
+        : Run(ctx, backend, async s => Results.Ok(await gold.AlertsAsync(s, Clamp(hours, 24, 720), type, ct))));
+
+api.MapGet("/depeg/latest", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(await gold.LatestDepegAsync(s, ct))));
+
+api.MapGet("/depeg/{assetId}", (HttpContext ctx, GoldService gold, string assetId, string? backend, int? hours, CancellationToken ct) =>
+    !ValidId(assetId) ? Bad("Invalid asset id")
+        : Run(ctx, backend, async s => Results.Ok(await gold.DepegHistoryAsync(s, assetId, Clamp(hours, 48, 720), ct))));
+
+// The decision view: rule (level) + stress index (build-up), one status per stablecoin
+api.MapGet("/signals", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(await gold.SignalsAsync(s, ct))));
+
+// Platform comparison: the same question to both backends, side by side, with timings
+api.MapGet("/compare/signals", async (IServiceProvider sp, GoldService gold, CancellationToken ct) =>
+{
+    var runs = await Task.WhenAll(backends.Select(async name =>
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var signals = await gold.SignalsAsync(sp.GetRequiredKeyedService<IGoldStore>(name), ct);
+            return new CompareRun(name, sw.ElapsedMilliseconds, signals, null);
+        }
+        catch (Exception e)
+        {
+            return new CompareRun(name, sw.ElapsedMilliseconds, [], e.Message);
+        }
+    }));
+
+    var (gcp, dbx) = (runs[0], runs[1]);
+    var differences = gcp.Signals.Select(g => g.AssetId).Union(dbx.Signals.Select(d => d.AssetId)).Order()
+        .Select(id => Diff(id, gcp.Signals.FirstOrDefault(s => s.AssetId == id), dbx.Signals.FirstOrDefault(s => s.AssetId == id)))
+        .OfType<SignalDifference>()
+        .ToList();
+
+    return Results.Ok(new
+    {
+        // identical = same answer; sameData = both platforms had refreshed to the same hours
+        identical = gcp.Error is null && dbx.Error is null && differences.Count == 0,
+        sameData = differences.All(d => d.Reason != "timing"),
+        differences,
+        runs,
+    });
+});
+
+app.Run();
+
+// ---------------------------------------------------------------------------
+
+async Task<IResult> Run(HttpContext ctx, string? backend, Func<IGoldStore, Task<IResult>> action)
+{
+    var name = (backend ?? defaultBackend).ToLowerInvariant();
+    if (!backends.Contains(name))
+        return Results.Problem($"Unknown backend '{backend}'. Use gcp or databricks.", statusCode: 400);
+
+    var store = ctx.RequestServices.GetRequiredKeyedService<IGoldStore>(name);
+    var sw = Stopwatch.StartNew();
+    try
+    {
+        var result = await action(store);
+        ctx.Response.Headers["X-PegWatch-Backend"] = name;
+        ctx.Response.Headers["X-Query-Ms"] = sw.ElapsedMilliseconds.ToString();
+        return result;
+    }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+        app.Logger.LogError(e, "Query failed on {Backend}", name);
+        return Results.Problem($"{name} query failed: {e.Message}", statusCode: 502);
+    }
+}
+
+static Task<IResult> Bad(string message) => Task.FromResult(Results.Problem(message, statusCode: 400));
+
+static bool ValidId(string id) => Regex.IsMatch(id, "^[a-z0-9_-]{1,20}$");
+
+static int Clamp(int? value, int fallback, int max) => Math.Clamp(value ?? fallback, 1, max);
+
+// Classify a disagreement: missing on one side, different data version (timing), or a real difference
+static SignalDifference? Diff(string id, SignalDto? g, SignalDto? d)
+{
+    if (g is null || d is null)
+        return new(id, "missing", g is null ? "not returned by gcp" : "not returned by databricks");
+    if (g.PredictionTs != d.PredictionTs || g.RiskHour != d.RiskHour)
+        return new(id, "timing", FormattableString.Invariant(
+            $"gcp scored {g.PredictionTs:HH:mm} / risk hour {g.RiskHour:HH:mm}, databricks {d.PredictionTs:HH:mm} / {d.RiskHour:HH:mm} (UTC): refreshed at different times"));
+    var same = g.Status == d.Status && g.RuleDepeg == d.RuleDepeg && g.IndexWarning == d.IndexWarning
+               && Math.Abs((g.DepegScore ?? 0) - (d.DepegScore ?? 0)) < 0.001
+               && Math.Abs((g.CurrentDevBps ?? 0) - (d.CurrentDevBps ?? 0)) < 0.05;
+    return same ? null : new(id, "result", FormattableString.Invariant(
+        $"same hours, different answer: gcp {g.Status} {g.DepegScore} / {g.CurrentDevBps} bps, databricks {d.Status} {d.DepegScore} / {d.CurrentDevBps} bps"));
+}
+
+internal sealed record CompareRun(string Backend, long Ms, IReadOnlyList<SignalDto> Signals, string? Error);
+
+/// <summary>Exposed so the test project can use WebApplicationFactory later.</summary>
+public partial class Program;

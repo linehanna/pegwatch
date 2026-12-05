@@ -124,3 +124,16 @@ Write a line every time you notice something about either platform. The final co
 - Terraform: the scheduled query embeds the SQL text, so every SQL change needs `terraform apply`. Easy to forget.
 - First live episode: EURC weekend discount down to -42 bps. The rule and the index both flagged it from Sat 02:00 UTC. See depeg_model.md.
 - Live scoring verified identical: GCP and Databricks both 692 rows; EURC 239 h / max 3.31 / 10 warnings, USDC 239 / 0.89 / 0, USDT 214 / 1.48 / 0.
+
+## 2026-12-05: Decision API (.NET 10) over both platforms
+
+- One API, `?backend=gcp|databricks`; the SQL is written once ({gold}/{silver} placeholders, @params, QUALIFY) and works on both.
+  BigQuery via the official SDK + ADC; Databricks via the SQL Statement Execution REST API (no driver).
+- Latency (local PC, `/api/signals` = 3 queries): **GCP about 1.4 s; Databricks about 1.7 s warm, 9.6 s from a cold warehouse.**
+- Same decision on both (EURC OffPeg + rising index, USDC/USDT Normal), but `identical:false` because the schedules differ
+  (GCP :20, Databricks :25 local) and the risk table includes the unfinished hour. The compare endpoint now classifies
+  differences as `timing` / `result` / `missing`, so "different data version" is not reported as "different answer".
+- Setup friction: Google ADC needs the Cloud-platform consent box ticked; Databricks needs a warehouse id + PAT (user-secrets).
+- After restricting the decision view to complete hours: **`identical: true`** on all three stablecoins (same status, score and deviation).
+  Warm latency: GCP 524-572 ms, Databricks 879-1,782 ms. Known edge: the rule alert can still come from the current hour, so in the
+  :20-:25 window between the two schedules the platforms can briefly disagree; the compare endpoint reports that as `timing`.
