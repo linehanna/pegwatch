@@ -108,3 +108,24 @@ peg; every USDT test depeg was above peg.
 - Caveat: small samples (2 training onsets, 13 test onsets). Some USDT onsets start from an already
   elevated premium, so they are easier than DAI's jump from 20 to 300 bps.
 - Top weights (standardised): abs_dev 0.13, max_abs_dev_24h 0.09, range 0.09, vol_24h 0.08.
+
+## Under-fitting experiment (5 Dec 2026): why GCP v2 "worked"
+
+- The default BigQuery ML v2 model ran **2 iterations** (loss 0.695 -> 0.690, barely below ln 2 = 0.693): it stopped
+  because relative progress was < 1 % (`min_rel_progress` = 0.01). Its weights are essentially one gradient step:
+  all small and positive, i.e. close to "add up the standardised stress signals".
+- Trained to convergence (`02b_train_converged.sql`, early_stop off, 49 iterations + warm_start; the limit is
+  < 50 per run) without regularisation, the model **diverged**: loss oscillating 2.6 to 28, weights around 300,
+  calm AUC 0.78, about 26 false alarms per coin-week. Same as Databricks run 1: the 16 positive hours are almost separable.
+- Conclusion: the good GCP result came from accidental heavy regularisation (stopping after 1 step),
+  not a better model. Fully fitted weights overfit; 16 positive hours / 2 onset hours cannot support them.
+
+## v3: fixed-weight stress index (baseline)
+
+Score = mean of the 7 symmetric features, each standardised with its 2022 mean/std. No fitted weights,
+so it cannot overfit and is identical on both platforms. Threshold: same 99th-percentile rule on 2022.
+Implemented in `platforms/gcp/sql/ml/05_stress_index.sql` and section 5 of `04_train_depeg.py`.
+
+**Test-set honesty:** 2023 has now been looked at several times while the model design was being chosen,
+so 2023 numbers are no longer a clean out-of-sample estimate. The true test is forward: live data
+from Nov 2026 (false-alarm rate) and any future depeg.

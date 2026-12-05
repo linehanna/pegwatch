@@ -158,3 +158,38 @@ svb = test[(test["product"] == "DAI-USD")
 display(svb.assign(hour_utc=svb.ts_hour.dt.strftime("%a %d %H:00"), abs_dev_bps=svb.abs_dev_bps.round(),
                    prob=svb.prob.round(3), alarm=svb.prob >= threshold)
         [["hour_utc", "abs_dev_bps", "label", "prob", "alarm"]])
+
+# COMMAND ----------
+
+# MAGIC %md ## 5. v3 baseline: fixed-weight stress index (identical to `05_stress_index.sql`)
+# MAGIC Average of the 7 features standardised with 2022 mean/std (missing -> 0). No fitted weights.
+
+# COMMAND ----------
+
+mu, sd = train[FEATURES].mean(), train[FEATURES].std()  # std = sample std, same as BigQuery STDDEV
+def stress(df):
+    return ((df[FEATURES] - mu) / sd).fillna(0).mean(axis=1)
+
+s_train = stress(train)
+idx_threshold = float(np.quantile(s_train[((train["abs_dev_bps"] < 50) & ~train["label"]).values], 0.99))
+test = test.assign(score=stress(test))
+calm = test[test["abs_dev_bps"] < 50]
+fa = int(((calm.score >= idx_threshold) & ~calm.label).sum())
+idx_metrics = {
+    "threshold": idx_threshold,
+    "onset_caught": int(((calm.score >= idx_threshold) & calm.label).sum()),
+    "false_alarms": fa,
+    "false_alarms_per_coin_week": fa / (len(calm) / 168),
+    "calm_hour_auc": roc_auc_score(calm.label, calm.score),
+}
+with mlflow.start_run(run_name="stress_index_v3"):
+    mlflow.log_params({"model": "fixed-weight stress index", "features": ",".join(FEATURES),
+                       "standardised_on": 2022})
+    mlflow.log_metrics({k: float(v) for k, v in idx_metrics.items()})
+print({k: round(float(v), 3) for k, v in idx_metrics.items()})
+
+svb = test[(test["product"] == "DAI-USD")
+           & test.ts_hour.between(pd.Timestamp("2023-03-10 12:00", tz="UTC"), pd.Timestamp("2023-03-11 04:00", tz="UTC"))]
+display(svb.assign(hour_utc=svb.ts_hour.dt.strftime("%a %d %H:00"), abs_dev_bps=svb.abs_dev_bps.round(),
+                   score=svb.score.round(2), alarm=svb.score >= idx_threshold)
+        [["hour_utc", "abs_dev_bps", "label", "score", "alarm"]])

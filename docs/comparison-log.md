@@ -105,3 +105,7 @@ Write a line every time you notice something about either platform. The final co
   different result: BigQuery ML's default early stopping acts as hidden regularisation. Run 2 (L2): calm AUC 0.21.
 - Root cause: signed features. 2022 depegs were all below peg, 2023 USDT depegs all ABOVE peg (68 of 68). v2 uses symmetric features.
 - GCP v2: 13/13 onsets, 2.45 false alarms per coin-week, calm AUC 0.999, SVB alarm 3 h early.
+- BigQuery ML: default v2 stopped after 2 iterations (min_rel_progress 1 %), silently, and that is why it "warned early".
+  Max 49 iterations per run (needs warm_start); without L2 the converged batch-GD model diverged (weights about 300).
+  scikit-learn (lbfgs) converges deterministically. Lesson: platform defaults decide the model; set them explicitly.
+- v3: fixed-weight stress index on both platforms (no fitted weights), the fair comparison baseline.
