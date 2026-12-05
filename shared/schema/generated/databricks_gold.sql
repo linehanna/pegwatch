@@ -53,9 +53,9 @@ COMMENT 'Hourly risk metrics per asset. Feeds the game, the dashboard and the ML
 
 CREATE TABLE IF NOT EXISTS workspace.pegwatch_gold.fct_depeg_prediction (
   asset_id STRING NOT NULL,
-  ts TIMESTAMP NOT NULL COMMENT 'Time the prediction is for',
-  prob_depeg_60m DOUBLE NOT NULL COMMENT '0.0-1.0',
-  predicted_depeg BOOLEAN NOT NULL COMMENT 'prob_depeg_60m >= threshold',
+  ts TIMESTAMP NOT NULL COMMENT 'End of the hour the features cover; the prediction is for the next 60 minutes',
+  depeg_score DOUBLE NOT NULL COMMENT 'Stress index: mean of 7 standardised features (2022 baseline), not a probability',
+  predicted_depeg BOOLEAN NOT NULL COMMENT 'depeg_score >= threshold',
   threshold DOUBLE NOT NULL,
   model_name STRING NOT NULL,
   model_version STRING NOT NULL,
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS workspace.pegwatch_gold.fct_depeg_prediction (
 )
 USING DELTA
 CLUSTER BY (asset_id, ts)
-COMMENT 'ML early-warning output. Probability that a stablecoin depegs within the next 60 minutes.';
+COMMENT 'Early-warning output (stress index v3). Score of how likely a stablecoin is to be >= 50 bps off-peg at the next hourly close.';
 
 CREATE TABLE IF NOT EXISTS workspace.pegwatch_gold.fct_alert (
   alert_id STRING NOT NULL COMMENT 'Deterministic hash, same alert = same id on both platforms',

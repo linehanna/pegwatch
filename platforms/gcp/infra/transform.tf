@@ -31,6 +31,7 @@ resource "google_bigquery_data_transfer_config" "transform_hourly" {
       file("${path.module}/../sql/10_silver.sql"),
       file("${path.module}/../sql/20_gold.sql"),
       file("${path.module}/../sql/25_payments.sql"),
+      file("${path.module}/../sql/28_depeg_prediction.sql"),
       file("${path.module}/../sql/30_risk_alerts.sql"),
     ])
   }

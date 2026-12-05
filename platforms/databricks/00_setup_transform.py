@@ -20,6 +20,7 @@ pipeline_file = os.path.join(here, "pipeline", "transform_pipeline.py")
 gold_notebook = os.path.join(here, "02_gold").removeprefix("/Workspace")
 payments_notebook = os.path.join(here, "02b_payments").removeprefix("/Workspace")
 risk_notebook = os.path.join(here, "03_risk_alerts").removeprefix("/Workspace")
+depeg_notebook = os.path.join(here, "02c_depeg_prediction").removeprefix("/Workspace")
 my_email = w.current_user.me().user_name  # failure emails go here
 
 spark.sql("CREATE SCHEMA IF NOT EXISTS workspace.pegwatch_silver")
@@ -70,8 +71,14 @@ tasks = [
         timeout_seconds=900,
     ),
     jobs.Task(
-        task_key="risk_alerts",
+        task_key="depeg_prediction",
         depends_on=[jobs.TaskDependency(task_key="payments")],
+        notebook_task=jobs.NotebookTask(notebook_path=depeg_notebook),
+        timeout_seconds=900,
+    ),
+    jobs.Task(
+        task_key="risk_alerts",
+        depends_on=[jobs.TaskDependency(task_key="depeg_prediction")],
         notebook_task=jobs.NotebookTask(notebook_path=risk_notebook),
         timeout_seconds=900,
     ),

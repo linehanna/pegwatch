@@ -63,14 +63,14 @@ tables:
       - {name: computed_at,          type: TIMESTAMP, nullable: false}
 
   fct_depeg_prediction:
-    description: ML early-warning output. Probability that a stablecoin depegs within the next 60 minutes.
+    description: Early-warning output (stress index v3). Score of how likely a stablecoin is to be >= 50 bps off-peg at the next hourly close.
     partition_by: ts
     cluster_by: [asset_id]
     columns:
       - {name: asset_id,            type: STRING,    nullable: false}
-      - {name: ts,                  type: TIMESTAMP, nullable: false, description: "Time the prediction is for"}
-      - {name: prob_depeg_60m,      type: FLOAT64,   nullable: false, description: "0.0-1.0"}
-      - {name: predicted_depeg,     type: BOOL,      nullable: false, description: "prob_depeg_60m >= threshold"}
+      - {name: ts,                  type: TIMESTAMP, nullable: false, description: "End of the hour the features cover; the prediction is for the next 60 minutes"}
+      - {name: depeg_score,         type: FLOAT64,   nullable: false, description: "Stress index: mean of 7 standardised features (2022 baseline), not a probability"}
+      - {name: predicted_depeg,     type: BOOL,      nullable: false, description: "depeg_score >= threshold"}
       - {name: threshold,           type: FLOAT64,   nullable: false}
       - {name: model_name,          type: STRING,    nullable: false}
       - {name: model_version,       type: STRING,    nullable: false}
