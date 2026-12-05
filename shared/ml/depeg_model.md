@@ -140,3 +140,11 @@ Threshold 1.598 (exact np.quantile) vs 1.601 (BigQuery APPROX_QUANTILES). Same 1
 
 **Decision: v3 stress index is the live model on both platforms.** Logistic regression is kept in the repo as the
 documented, rejected alternative (overfits 16 positive hours; result depends on optimiser defaults).
+
+## Live scoring details (5 Dec 2026)
+
+- **Confirmed close:** of the hour's last two price points, the one closer to the peg. First live run: a single
+  CoinGecko bad print at 3 Dec 09:55 (the last 5-minute point of the hour) became the hourly close and made
+  EURC/USDC warn. Same idea as the confirmed deviation in risk_rules.md.
+- **Volume warm-up:** `volume_ratio` only after >= 24 earlier hours. First live run: USDT scored 33 because the
+  first (partial) hour had tiny volume, so the next hour's ratio was huge. Training always had 7 days of history.

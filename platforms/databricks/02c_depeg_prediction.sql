@@ -20,7 +20,8 @@ WITH hourly AS (
   SELECT
     asset_id,
     date_trunc('HOUR', ts_minute) AS ts_hour,
-    max_by(CAST(price_in_peg AS DOUBLE), ts_minute) AS close,
+    slice(transform(sort_array(collect_list(struct(ts_minute, CAST(price_in_peg AS DOUBLE) AS price)), false),
+                    x -> x.price), 1, 2) AS last2,
     max(CAST(price_in_peg AS DOUBLE)) AS high,
     min(CAST(price_in_peg AS DOUBLE)) AS low,
     sum(CAST(volume_usd AS DOUBLE)) AS volume
@@ -29,13 +30,19 @@ WITH hourly AS (
     AND ts_minute < date_trunc('HOUR', current_timestamp())
   GROUP BY 1, 2
 ),
+confirmed AS (
+  -- Confirmed close: of the hour's last two points, take the one closer to the peg (ignores single bad prints)
+  SELECT asset_id, ts_hour, high, low, volume,
+    CASE WHEN size(last2) = 2 AND abs(last2[1] - 1) < abs(last2[0] - 1) THEN last2[1] ELSE last2[0] END AS close
+  FROM hourly
+),
 base AS (
   SELECT
     asset_id, ts_hour, volume,
     abs(close - 1) * 10000 AS abs_dev,
     (high - low) / close * 10000 AS range_bps,
     ln(close / lag(close) OVER w) AS ret
-  FROM hourly
+  FROM confirmed
   WINDOW w AS (PARTITION BY asset_id ORDER BY ts_hour)
 ),
 features AS (
@@ -47,7 +54,8 @@ features AS (
     max(abs_dev) OVER w24 AS max_abs_dev_24h,
     range_bps,
     stddev_samp(ret) OVER w24 * 10000 AS vol_24h_bps,
-    try_divide(volume, avg(volume) OVER w7d) AS volume_ratio
+    -- Warm-up: the volume baseline needs >= 24 earlier hours
+    CASE WHEN count(volume) OVER w7d >= 24 THEN try_divide(volume, avg(volume) OVER w7d) END AS volume_ratio
   FROM base
   WINDOW w AS (PARTITION BY asset_id ORDER BY ts_hour),
          w24 AS (PARTITION BY asset_id ORDER BY ts_hour ROWS BETWEEN 23 PRECEDING AND CURRENT ROW),

@@ -12,7 +12,7 @@ WITH hourly AS (
   SELECT
     asset_id,
     TIMESTAMP_TRUNC(ts_minute, HOUR) AS ts_hour,
-    ARRAY_AGG(CAST(price_in_peg AS FLOAT64) ORDER BY ts_minute DESC LIMIT 1)[OFFSET(0)] AS close,
+    ARRAY_AGG(CAST(price_in_peg AS FLOAT64) ORDER BY ts_minute DESC LIMIT 2) AS last2,
     MAX(CAST(price_in_peg AS FLOAT64)) AS high,
     MIN(CAST(price_in_peg AS FLOAT64)) AS low,
     SUM(CAST(volume_usd AS FLOAT64)) AS volume
@@ -21,6 +21,14 @@ WITH hourly AS (
     AND ts_minute < TIMESTAMP_TRUNC(CURRENT_TIMESTAMP(), HOUR)
   GROUP BY 1, 2
 ),
+confirmed AS (
+  -- Confirmed close: of the hour's last two points, take the one closer to the peg,
+  -- so a single bad print (e.g. CoinGecko 3 Dec 09:55, USDC -28 / EURC -40 bps) is ignored.
+  SELECT * EXCEPT (last2),
+    IF(ARRAY_LENGTH(last2) = 2 AND ABS(last2[OFFSET(1)] - 1) < ABS(last2[OFFSET(0)] - 1),
+       last2[OFFSET(1)], last2[OFFSET(0)]) AS close
+  FROM hourly
+),
 base AS (
   SELECT
     asset_id, ts_hour, volume,
@@ -28,7 +36,7 @@ base AS (
     ABS(close - 1) * 10000 AS abs_dev,
     (high - low) / close * 10000 AS range_bps,
     LN(close / LAG(close) OVER w) AS ret
-  FROM hourly
+  FROM confirmed
   WINDOW w AS (PARTITION BY asset_id ORDER BY ts_hour)
 ),
 features AS (
@@ -40,7 +48,8 @@ features AS (
     MAX(abs_dev) OVER w24 AS max_abs_dev_24h,
     range_bps,
     STDDEV_SAMP(ret) OVER w24 * 10000 AS vol_24h_bps,
-    SAFE_DIVIDE(volume, AVG(volume) OVER w7d) AS volume_ratio
+    -- Warm-up: the volume baseline needs >= 24 earlier hours (training had full 7-day history)
+    IF(COUNT(volume) OVER w7d >= 24, SAFE_DIVIDE(volume, AVG(volume) OVER w7d), NULL) AS volume_ratio
   FROM base
   WINDOW w AS (PARTITION BY asset_id ORDER BY ts_hour),
          w24 AS (PARTITION BY asset_id ORDER BY ts_hour ROWS BETWEEN 23 PRECEDING AND CURRENT ROW),
