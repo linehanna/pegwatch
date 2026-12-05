@@ -113,3 +113,13 @@ Write a line every time you notice something about either platform. The final co
   The only difference is the threshold, 1.601 vs 1.598: BigQuery APPROX_QUANTILES vs exact numpy quantile. Chosen as the live model.
 - ML tooling: BigQuery ML = SQL only, fast, but hidden defaults; Databricks = MLflow run history + UC model registry
   (versions 1-4 kept the failed runs as evidence), which made the investigation traceable.
+
+## 2026-12-05: Live depeg scoring on both platforms
+
+- Contract change: `prob_depeg_60m` renamed to `depeg_score` (an index is not a probability); DDL regenerated for both.
+- Parameters table identical on both platforms (exact percentile: BigQuery PERCENTILE_CONT = Spark percentile, threshold 1.5975).
+- BigQuery quirk: in UNPIVOT, an alias of an unpivoted column (`abs_dev_bps AS calm_dev`) is silently dropped, giving "Unrecognized name".
+- Live-vs-training gaps found on day 1: a partial first hour (volume ratio 200x, so USDT scored 33) and a single bad
+  print as the hourly close (EURC/USDC). Fixed with a 24 h volume warm-up and a confirmed close.
+- Terraform: the scheduled query embeds the SQL text, so every SQL change needs `terraform apply`. Easy to forget.
+- First live episode: EURC weekend discount down to -42 bps. The rule and the index both flagged it from Sat 02:00 UTC. See depeg_model.md.

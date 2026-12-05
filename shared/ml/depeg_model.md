@@ -148,3 +148,24 @@ documented, rejected alternative (overfits 16 positive hours; result depends on 
   EURC/USDC warn. Same idea as the confirmed deviation in risk_rules.md.
 - **Volume warm-up:** `volume_ratio` only after >= 24 earlier hours. First live run: USDT scored 33 because the
   first (partial) hour had tiny volume, so the next hour's ratio was huge. Training always had 7 days of history.
+
+## First live episode: EURC weekend discount (5 Dec 2026)
+
+EURC normally sits at -4 to -7 bps vs EUR on weekdays; the weekend of 28-29 Nov it was about -15. On Saturday 5 Dec
+it slid from -6 (Fri afternoon) to -13 (midnight UTC), -24 (03:00), -30 to -35 (morning) and -42 bps (16:00).
+Cause is open: a real weekend discount (thin liquidity, no redemptions) or a weekend artefact in CoinGecko's EUR
+reference (FX markets closed). Both weekends show the same pattern.
+
+| Signal | First hour (UTC) | Hours flagged (by 17:00) |
+|---|---|---|
+| Rule DEPEG (confirmed dev >= 25 bps) | Sat 02:00 | 15 |
+| Stress index v3 (threshold 1.5975) | Sat 02:00 | 9 |
+
+- **No lead time on a slow drift**: the 25 bps rule fired in the same hour, and more consistently.
+- The index flickers on a plateau: when the deviation stops moving, the change and volatility features fall back
+  and the score drops under the threshold while the coin is still -30 bps off. **The index measures stress
+  dynamics, not level.**
+- On SVB (a fast jump) it was the other way round: the index warned at 13 bps, 3 h before the rule could fire.
+- **Design conclusion:** use both. The rule watches the level; the index catches fast build-ups early.
+  The game should show them as two separate signals.
+- Live caveat: the newest hour can have only a few CoinGecko points (delivery lag); each hourly rebuild corrects it.
