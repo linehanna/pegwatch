@@ -38,8 +38,8 @@ obj/
 # Databricks
 .databricks/
 
-# Local data
-data/
+# Local data (root folder only: a bare `data/` also matches api/**/Data/ on case-insensitive Windows)
+/data/
 *.parquet
 *.csv
 !shared/**/sample_*.csv
