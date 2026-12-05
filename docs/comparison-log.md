@@ -123,3 +123,4 @@ Write a line every time you notice something about either platform. The final co
   print as the hourly close (EURC/USDC). Fixed with a 24 h volume warm-up and a confirmed close.
 - Terraform: the scheduled query embeds the SQL text, so every SQL change needs `terraform apply`. Easy to forget.
 - First live episode: EURC weekend discount down to -42 bps. The rule and the index both flagged it from Sat 02:00 UTC. See depeg_model.md.
+- Live scoring verified identical: GCP and Databricks both 692 rows; EURC 239 h / max 3.31 / 10 warnings, USDC 239 / 0.89 / 0, USDT 214 / 1.48 / 0.
