@@ -9,6 +9,7 @@
 locals {
   bronze_sources = {
     coinbase_candles       = "coinbase/candles"
+    coinbase_candles_hist  = "coinbase/candles_hist"
     coingecko_simple_price = "coingecko/simple_price"
     coingecko_market_chart = "coingecko/market_chart_range"
     riksbank_fx_latest     = "riksbank/fx_latest"

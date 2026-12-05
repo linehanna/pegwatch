@@ -142,6 +142,32 @@ def payments_backfill(run: Run) -> None:
         run.step(f"synthetic_payments_{day.isoformat()}", lambda d=day: synthetic_records(d))
 
 
+# Stablecoins with real depeg episodes in their Coinbase history, used to TRAIN the
+# depeg model (our live data has no depegs). DAI fell to ~0.90 with USDC in the
+# March 2023 SVB crisis; USDT wobbled in the May 2022 Terra/LUNA collapse.
+HISTORY_PRODUCTS = ("DAI-USD", "USDT-USD")
+HISTORY_START = datetime(2022, 1, 1, tzinfo=timezone.utc)
+HISTORY_END = datetime(2024, 1, 1, tzinfo=timezone.utc)
+
+
+def history_hourly(run: Run) -> None:
+    """One-off: 2022-2023 HOURLY Coinbase candles for model training.
+
+    Written as dataset 'candles_hist' so it never mixes with the live minute candles.
+    2 years / 300 candles per request = ~59 requests per product.
+    """
+    cb = CoinbaseClient()
+
+    def fetch(product: str) -> list:
+        records = cb.candles_range(product, HISTORY_START, HISTORY_END, granularity=3600)
+        for r in records:
+            r.dataset = "candles_hist"
+        return records
+
+    for product in HISTORY_PRODUCTS:
+        run.step(f"coinbase_history_{product.lower()}", lambda p=product: fetch(p))
+
+
 def fx_daily(run: Run) -> None:
     rb = RiksbankClient()
     for pair in ("USDSEK", "EURSEK"):
@@ -160,6 +186,7 @@ JOBS: dict[str, Callable[[Run], None]] = {
     "backfill_7d": backfill_7d,
     "backfill_candles_48h": backfill_candles_48h,
     "payments_backfill": payments_backfill,
+    "history_hourly": history_hourly,
 }
 
 
