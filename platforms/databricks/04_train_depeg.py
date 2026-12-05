@@ -93,7 +93,9 @@ train, test = data[data.year == 2022], data[data.year == 2023]
 model = Pipeline([
     ("impute", SimpleImputer(strategy="mean")),
     ("scale", StandardScaler()),
-    ("lr", LogisticRegression(class_weight="balanced", penalty=None, max_iter=5000)),
+    # L2 (C=1.0): with only 16 positive hours in 2022, an unregularised fit "separates" them
+    # with huge weights and ranks calm hours worse than random (calm AUC 0.32 in run 1).
+    ("lr", LogisticRegression(class_weight="balanced", C=1.0, max_iter=5000)),
 ])
 
 mlflow.set_registry_uri("databricks-uc")
@@ -111,7 +113,7 @@ with mlflow.start_run(run_name="depeg_lr") as run:
     for th in [0.5, threshold]:
         fa = int(((calm.prob >= th) & ~calm.label).sum())
         results.append({
-            "threshold": round(th, 3),
+            "threshold": float(f"{th:.4g}"),
             "calm_hours": len(calm),
             "onset_positives": int(calm.label.sum()),
             "onset_caught": int(((calm.prob >= th) & calm.label).sum()),
@@ -126,7 +128,7 @@ with mlflow.start_run(run_name="depeg_lr") as run:
         "onset_caught": results.iloc[1].onset_caught,
         "false_alarms_per_coin_week": results.iloc[1].false_alarms_per_coin_week,
     }
-    mlflow.log_params({"model": "LogisticRegression", "class_weight": "balanced", "penalty": "none",
+    mlflow.log_params({"model": "LogisticRegression", "class_weight": "balanced", "penalty": "l2", "C": 1.0,
                        "train_year": 2022, "test_year": 2023, "features": ",".join(FEATURES)})
     mlflow.log_metrics({k: float(v) for k, v in metrics.items()})
     mlflow.sklearn.log_model(
