@@ -31,6 +31,7 @@ Coinbase HOURLY candles 2022-2023 (`coinbase/candles_hist`), which contain three
 | `abs_dev_bps` | absolute deviation |
 | `dev_change_1h` | dev_bps minus 1 hour earlier |
 | `dev_change_6h` | dev_bps minus 6 hours earlier |
+| `abs_dev_change_1h` / `_6h` | abs_dev_bps minus 1 / 6 hours earlier (moving away from the peg) |
 | `max_abs_dev_24h` | largest absolute deviation in the last 24 hourly closes |
 | `range_bps` | (high - low) / close * 10000 within the hour: intra-hour stress |
 | `vol_24h_bps` | std dev of hourly log returns over the last 24 hours, in bps |
@@ -78,3 +79,14 @@ hours**, i.e. at most 1 % false alarms on training data. Never tuned on 2023.
 - SVB: the alarm fired at **Sat 11 Mar 00:00 UTC, 3 hours before DAI crossed 50 bps** (03:00, -300 bps),
   and stayed on. One extra alarm on Fri 12:00 (volume spike on the day the SVB news broke).
 - Lesson: at 0.5 the model looked perfect (recall 1.0) and was useless (precision 4 %).
+
+## v2: direction-agnostic features (5 Dec 2026)
+
+Model v1 used signed features (`dev_bps`, `dev_change_1h/6h`). In 2022 every depeg was USDT falling
+BELOW $1, so the model can learn "only below-peg is dangerous". In 2023, USDT traded ABOVE peg
+during SVB (flight to safety), and 11 of the 13 test onsets are that kind. Databricks run 2
+(L2, C=1) did exactly this: weights abs_dev +2.8 and dev_bps -2.5 cancel for above-peg moves,
+giving overall AUC 0.56 and calm AUC 0.21. Because the label is symmetric (|dev| >= 50), the model
+now uses only symmetric features: `abs_dev_bps, abs_dev_change_1h, abs_dev_change_6h,
+max_abs_dev_24h, range_bps, vol_24h_bps, volume_ratio`. Signed columns stay in the table for analysis.
+Both platforms are retrained with v2.

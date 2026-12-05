@@ -18,7 +18,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
-FEATURES = ["dev_bps", "abs_dev_bps", "dev_change_1h", "dev_change_6h", "max_abs_dev_24h",
+# v2: direction-agnostic features only (see shared/ml/depeg_model.md)
+FEATURES = ["abs_dev_bps", "abs_dev_change_1h", "abs_dev_change_6h", "max_abs_dev_24h",
             "range_bps", "vol_24h_bps", "volume_ratio"]
 BRONZE = "/Volumes/workspace/pegwatch_bronze/raw/coinbase/candles_hist"
 
@@ -58,19 +59,21 @@ def build_features(g: pd.DataFrame) -> pd.DataFrame:
     ret = np.log(g["close"] / g["close"].shift(1))
     g["dev_change_1h"] = g["dev_bps"] - g["dev_bps"].shift(1)
     g["dev_change_6h"] = g["dev_bps"] - g["dev_bps"].shift(6)
+    g["abs_dev_change_1h"] = g["abs_dev_bps"] - g["abs_dev_bps"].shift(1)
+    g["abs_dev_change_6h"] = g["abs_dev_bps"] - g["abs_dev_bps"].shift(6)
     g["max_abs_dev_24h"] = g["abs_dev_bps"].rolling(24, min_periods=1).max()
     g["vol_24h_bps"] = ret.rolling(24, min_periods=2).std() * 10000
     avg_7d = g["volume"].shift(1).rolling(168, min_periods=1).mean()
     g["volume_ratio"] = (g["volume"] / avg_7d).replace([np.inf, -np.inf], np.nan)
-    g["label"] = g["dev_bps"].shift(-1).abs() >= 50
-    g.loc[g["dev_bps"].shift(-1).isna(), "label"] = np.nan
+    nxt = g["dev_bps"].shift(-1)
+    g["label"] = (nxt.abs() >= 50).astype(float).where(nxt.notna())
     g["year"] = g["ts_hour"].dt.year
     return g
 
-data = (candles.groupby("product", group_keys=False).apply(build_features)
+data = (candles.groupby("product", group_keys=False)[candles.columns.tolist()].apply(build_features)
         .dropna(subset=["label", "dev_change_6h"]))
 data["label"] = data["label"].astype(bool)
-data = data[["product", "ts_hour"] + FEATURES + ["label", "year"]].reset_index(drop=True)
+data = data[["product", "ts_hour", "dev_bps", "dev_change_1h", "dev_change_6h"] + FEATURES + ["label", "year"]].reset_index(drop=True)
 
 # Persist (bronze is deleted after 90 days)
 spark.createDataFrame(data).write.mode("overwrite").option("overwriteSchema", "true") \
@@ -80,6 +83,7 @@ display(data.groupby(["year", "product"]).agg(
     hours=("label", "size"),
     depeg_next_hour=("label", "sum"),
     onset_hours=("label", lambda s: int((s & (data.loc[s.index, "abs_dev_bps"] < 50)).sum())),
+    positives_above_peg=("label", lambda s: int((s & (data.loc[s.index, "dev_bps"] > 0)).sum())),
 ).reset_index())
 
 # COMMAND ----------

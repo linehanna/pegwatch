@@ -9,7 +9,10 @@ OPTIONS (
   data_split_method = 'NO_SPLIT',
   l2_reg = 0
 ) AS
-SELECT dev_bps, abs_dev_bps, dev_change_1h, dev_change_6h, max_abs_dev_24h,
+-- v2: only direction-agnostic features. A depeg is |deviation| >= 50 bps in EITHER direction;
+-- signed features let the model learn "only below-peg is dangerous" from 2022 (USDT fell),
+-- which does not generalise to 2023 (USDT traded ABOVE peg during SVB).
+SELECT abs_dev_bps, abs_dev_change_1h, abs_dev_change_6h, max_abs_dev_24h,
        range_bps, vol_24h_bps, volume_ratio, label
 FROM `pegwatch.pegwatch_silver.depeg_training`
 WHERE year = 2022;

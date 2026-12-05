@@ -21,6 +21,7 @@ base AS (
   SELECT
     product, ts_hour, volume,
     (close - 1) * 10000 AS dev_bps,
+    ABS(close - 1) * 10000 AS abs_dev,
     (high - low) / close * 10000 AS range_bps,
     LN(close / LAG(close) OVER w) AS ret
   FROM candles
@@ -33,6 +34,8 @@ features AS (
     ABS(dev_bps) AS abs_dev_bps,
     dev_bps - LAG(dev_bps, 1) OVER w AS dev_change_1h,
     dev_bps - LAG(dev_bps, 6) OVER w AS dev_change_6h,
+    abs_dev - LAG(abs_dev, 1) OVER w AS abs_dev_change_1h,   -- symmetric: moving away from the peg
+    abs_dev - LAG(abs_dev, 6) OVER w AS abs_dev_change_6h,
     MAX(ABS(dev_bps)) OVER w24 AS max_abs_dev_24h,
     range_bps,
     STDDEV_SAMP(ret) OVER w24 * 10000 AS vol_24h_bps,
@@ -50,6 +53,7 @@ WHERE label IS NOT NULL AND dev_change_6h IS NOT NULL;
 
 -- How many positive hours per split?
 SELECT year, product, COUNT(*) AS hours, COUNTIF(label) AS depeg_next_hour,
-       COUNTIF(label AND abs_dev_bps < 50) AS onset_hours
+       COUNTIF(label AND abs_dev_bps < 50) AS onset_hours,
+       COUNTIF(label AND dev_bps > 0) AS positives_above_peg
 FROM `pegwatch.pegwatch_silver.depeg_training`
 GROUP BY 1, 2 ORDER BY 1, 2;
