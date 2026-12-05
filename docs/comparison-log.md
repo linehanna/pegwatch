@@ -109,3 +109,7 @@ Write a line every time you notice something about either platform. The final co
   Max 49 iterations per run (needs warm_start); without L2 the converged batch-GD model diverged (weights about 300).
   scikit-learn (lbfgs) converges deterministically. Lesson: platform defaults decide the model; set them explicitly.
 - v3: fixed-weight stress index on both platforms (no fitted weights), the fair comparison baseline.
+- v3 stress index: **identical results on both platforms** (164 false alarms, 11/13 onsets, calm AUC 0.995, the same SVB scores).
+  The only difference is the threshold, 1.601 vs 1.598: BigQuery APPROX_QUANTILES vs exact numpy quantile. Chosen as the live model.
+- ML tooling: BigQuery ML = SQL only, fast, but hidden defaults; Databricks = MLflow run history + UC model registry
+  (versions 1-4 kept the failed runs as evidence), which made the investigation traceable.

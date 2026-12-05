@@ -129,3 +129,14 @@ Implemented in `platforms/gcp/sql/ml/05_stress_index.sql` and section 5 of `04_t
 **Test-set honesty:** 2023 has now been looked at several times while the model design was being chosen,
 so 2023 numbers are no longer a clean out-of-sample estimate. The true test is forward: live data
 from Nov 2026 (false-alarm rate) and any future depeg.
+
+### v3 results: BigQuery (5 Dec 2026)
+Threshold 1.601 (2022 rule). 2023 calm hours: **11/13 onsets, 1.58 false alarms per coin-week, calm AUC 0.995**.
+SVB: alarm from Fri 21:00 UTC (score 1.69), continuous from Sat 00:00 (3.64, 5.09, 4.49), 3 h before the crossing.
+
+### v3 results: Databricks (5 Dec 2026), matching BigQuery
+Threshold 1.598 (exact np.quantile) vs 1.601 (BigQuery APPROX_QUANTILES). Same 164 false alarms (1.58 per coin-week),
+11/13 onsets, calm AUC 0.995, and an identical SVB score timeline to 2 decimals.
+
+**Decision: v3 stress index is the live model on both platforms.** Logistic regression is kept in the repo as the
+documented, rejected alternative (overfits 16 positive hours; result depends on optimiser defaults).
