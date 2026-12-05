@@ -90,3 +90,21 @@ giving overall AUC 0.56 and calm AUC 0.21. Because the label is symmetric (|dev|
 now uses only symmetric features: `abs_dev_bps, abs_dev_change_1h, abs_dev_change_6h,
 max_abs_dev_24h, range_bps, vol_24h_bps, volume_ratio`. Signed columns stay in the table for analysis.
 Both platforms are retrained with v2.
+
+### Diagnosis confirmed
+`positives_above_peg`: 2022 USDT 0 of 16, **2023 USDT 68 of 68**, DAI 1 of 58. Every training depeg was below
+peg; every USDT test depeg was above peg.
+
+## Results v2: BigQuery ML (5 Dec 2026)
+
+| 2023 calm hours | v1 (signed), threshold 0.741 | **v2 (symmetric), threshold 0.693** |
+|---|---|---|
+| Onset hours caught | 8/13 | **13/13** |
+| False alarms per coin-week | 0.78 | 2.45 |
+| Calm-hour AUC | 0.989 | **0.999** |
+
+- SVB: the alarm still fires at Sat 00:00 UTC, 3 h before DAI crossed 50 bps (the probability rose 0.86, 0.93, 0.90).
+- Trade-off: all onsets are caught, at about 2.5 false alarms per coin-week instead of 0.8. A stricter percentile would trade some back.
+- Caveat: small samples (2 training onsets, 13 test onsets). Some USDT onsets start from an already
+  elevated premium, so they are easier than DAI's jump from 20 to 300 bps.
+- Top weights (standardised): abs_dev 0.13, max_abs_dev_24h 0.09, range 0.09, vol_24h 0.08.
