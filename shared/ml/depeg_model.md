@@ -1,0 +1,61 @@
+# Depeg early-warning model (v1)
+
+Implemented identically in `platforms/gcp/sql/ml/` (BigQuery ML) and
+`platforms/databricks/04_train_depeg.py` (scikit-learn + MLflow).
+
+## Why historical data
+
+PegWatch's live data (from 26 Nov 2026) contains no depegs, so the model is trained on
+Coinbase HOURLY candles 2022-2023 (`coinbase/candles_hist`), which contain three real episodes:
+
+| Episode | Coin | Lowest hourly low |
+|---|---|---|
+| May 2022, Terra/LUNA collapse | USDT | $0.941 |
+| Nov 2022, FTX collapse | USDT | $0.971 |
+| Mar 2023, SVB / USDC depeg | DAI | $0.858 |
+
+## Split
+
+- **Train: 2022** (Terra + FTX, USDT)
+- **Test: 2023** (SVB, DAI): a different coin and a different kind of crisis, never seen in training.
+
+## Label
+
+`label = |deviation at the NEXT hourly close| >= 50 bps`
+
+## Features (all from hourly candles, deviation = (close - 1) * 10000 bps)
+
+| Feature | Definition |
+|---|---|
+| `dev_bps` | deviation at this hour's close |
+| `abs_dev_bps` | absolute deviation |
+| `dev_change_1h` | dev_bps minus 1 hour earlier |
+| `dev_change_6h` | dev_bps minus 6 hours earlier |
+| `max_abs_dev_24h` | largest absolute deviation in the last 24 hourly closes |
+| `range_bps` | (high - low) / close * 10000 within the hour: intra-hour stress |
+| `vol_24h_bps` | std dev of hourly log returns over the last 24 hours, in bps |
+| `volume_ratio` | this hour's volume / average volume of the previous 168 hours (7 days) |
+
+Windows are row-based (one row per hour). Coinbase skips hours without trades; these pairs
+trade every hour, so the effect is negligible.
+
+## Model
+
+Logistic regression with balanced class weights, features standardised, missing values
+imputed with the training mean, no regularisation. Chosen because it is simple, explainable
+(each feature has one coefficient) and identical on both platforms.
+
+## Evaluation (on 2023)
+
+- Precision, recall, ROC AUC at threshold 0.5
+- **Onset recall**: recall only on hours where the coin is still < 50 bps off-peg now but >= 50 bps
+  next hour. Without this, a model can look good by just saying "off-peg now -> off-peg next hour".
+- Timeline of predicted probability around the SVB weekend (10-13 March 2023)
+
+## Live use
+
+The same features are computed hourly from `fct_price_minute` (close = last price in the hour,
+high/low = max/min of the hour's prices, volume = sum). Caveats: USDC and EURC come from
+CoinGecko 5-minute points without volume, so `volume_ratio` is missing (imputed) and
+`range_bps` is coarser than for Coinbase candles. The model was trained on USD-pegged coins;
+using it for EURC assumes depeg dynamics look similar in EUR.
