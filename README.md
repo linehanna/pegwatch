@@ -3,7 +3,7 @@
 **Keeping watch over the peg.** A stablecoin risk desk built twice, on **Google Cloud** and on **Databricks**, with a
 .NET Decision API that can ask either platform, an early-warning model, and a learning game on real depegs.
 
-**[▶ Live demo](https://pegwatch-7n6w2aig6a-uc.a.run.app)** · [Platform comparison log](docs/comparison-log.md) · [Model notes](shared/ml/depeg_model.md)
+**[▶ Live demo](https://pegwatch-7n6w2aig6a-uc.a.run.app)** · [GCP vs Databricks: the comparison](docs/platform-comparison.md) · [Model notes](shared/ml/depeg_model.md)
 
 <!-- TODO screenshots (docs/TODO.md): ![PegWatch overview](docs/img/overview.png) -->
 
@@ -37,7 +37,7 @@
    from the data vendor's weekend EUR rate. Lesson: a euro coin's peg is only as good as the rate you divide by.
 5. **Platform differences are mostly operational.** Identical results, but BigQuery answered the API in about **0.5 s**
    against Databricks' **0.9–1.8 s warm and about 10 s from a cold warehouse**; the Databricks scheduler once silently skipped
-   24 hours; BigQuery ML caps training at 49 iterations per run. Details in the [comparison log](docs/comparison-log.md).
+   24 hours; BigQuery ML caps training at 49 iterations per run. Full write-up: [GCP vs Databricks](docs/platform-comparison.md); raw notes in the [comparison log](docs/comparison-log.md).
 
 ## Tour
 

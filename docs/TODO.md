@@ -6,7 +6,7 @@ Application deadline: **SEB Tech Trainee Programme, 10 January 2027, 23:59 CET**
 - [ ] **README screenshots** → `docs/img/`: `overview.png`, `market-feed.png`, `scenario.png` (SVB game view or an A debrief),
       `learn.png`. Take them from the live demo (Win+Shift+S → Ctrl+S). Then restore the images in `README.md`
       (search for `TODO screenshots`).
-- [ ] **Final platform comparison** write-up (`docs/platform-comparison.md`) from `docs/comparison-log.md`.
+- [x] **Final platform comparison** write-up (`docs/platform-comparison.md`) from `docs/comparison-log.md`.
 - [ ] **Demo video**, 2–3 minutes: overview → market feed → SVB scenario → compare platforms.
 - [ ] **CV** tailored to the ad (in English) + **cover letter**. Needs the current CV.
 
