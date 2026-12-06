@@ -64,3 +64,58 @@ export interface Timed<T> {
   backend: string | null;
   queryMs: number | null;
 }
+
+export interface MarketCoin {
+  rank: number | null;
+  id: string;
+  symbol: string;
+  name: string;
+  priceUsd: number | null;
+  peg: "USD" | "EUR" | "other";
+  devBps: number | null;
+  change1h: number | null;
+  change24h: number | null;
+  change7d: number | null;
+  volume24h: number | null;
+  marketCap: number | null;
+  sparkline7d: number[];
+  lastUpdated: string | null;
+}
+
+export interface MarketSnapshot {
+  fetchedAt: string;
+  source: string;
+  cacheSeconds: number;
+  eurUsd: number | null;
+  eurUsdDate: string | null;
+  coins: MarketCoin[];
+}
+
+export interface Asset {
+  assetId: string;
+  symbol: string;
+  name: string;
+  assetType: string;
+  pegCurrency: string | null;
+  issuer: string | null;
+  micaAuthorised: boolean | null;
+}
+
+export interface Alert {
+  alertId: string;
+  assetId: string | null;
+  paymentId: string | null;
+  ts: string;
+  alertType: string;
+  severity: string;
+  metricValue: number | null;
+  threshold: number | null;
+}
+
+export interface PricePoint {
+  tsMinute: string;
+  priceUsd: number;
+  priceInPeg: number | null;
+  pegDeviationBps: number | null;
+  source: string;
+}

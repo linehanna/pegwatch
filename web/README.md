@@ -5,6 +5,10 @@ The risk officer's front end for the Decision API (`api/`).
 - **Live desk**: one card per stablecoin from `/api/signals`: status, deviation, stress index vs threshold,
   rule vs index. Switch the data platform (GCP BigQuery / Databricks) in the top right; the response time of
   each query is shown. "Compare GCP vs Databricks" asks both platforms at once.
+- **Market feed**: the top ~30 stablecoins like a market screener, but centred on the peg: deviation in bps
+  (USD coins vs $1, EUR coins vs €1 via Riksbank FX), 1h/24h/7d, volume, market cap and a 7-day sparkline.
+  CoinGecko data comes through the API (cached 5 min, key never in the browser); USDT, PYUSD and DAI tick
+  live from Coinbase's public WebSocket.
 - **Scenarios**: replay real depegs hour by hour (SVB 2023, Terra 2022, FTX 2022 and the EURC weekend that
   PegWatch recorded live). Hold, reduce, exit or buy back; you are graded on the bank's risk limit
   (max 100 bps under water) first and on cost second.

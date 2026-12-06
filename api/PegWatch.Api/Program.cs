@@ -16,6 +16,10 @@ builder.Services.AddKeyedSingleton<IGoldStore, DatabricksGoldStore>("databricks"
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GoldService>();
 builder.Services.AddSingleton<ScenarioService>();
+builder.Services.Configure<CoinGeckoOptions>(builder.Configuration.GetSection("CoinGecko"));
+builder.Services.AddHttpClient(MarketService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<MarketService>();
 
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -40,7 +44,7 @@ app.MapGet("/", () => Results.Ok(new
     {
         "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
-        "/api/scenarios", "/api/scenarios/{id}",
+        "/api/scenarios", "/api/scenarios/{id}", "/api/market/stablecoins",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -74,6 +78,10 @@ api.MapGet("/depeg/{assetId}", (HttpContext ctx, GoldService gold, string assetI
 // The decision view: rule (level) + stress index (build-up), one status per stablecoin
 api.MapGet("/signals", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
     Run(ctx, backend, async s => Results.Ok(await gold.SignalsAsync(s, ct))));
+
+// Live stablecoin market table (CoinGecko, cached; EUR peg via the platform's Riksbank FX)
+api.MapGet("/market/stablecoins", (HttpContext ctx, MarketService market, string? backend, CancellationToken ct) =>
+    Run(ctx, backend, async s => Results.Ok(await market.StablecoinsAsync(s, ct))));
 
 // Game scenarios: hour-by-hour replays of real depeg episodes, scored with the live stress-index parameters
 api.MapGet("/scenarios", () => Results.Ok(ScenarioCatalog.All));

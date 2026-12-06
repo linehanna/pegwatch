@@ -1,30 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { fmtBps, fmtHour, fmtMoney, fmtSignedMoney, statusLabel } from "../format";
 import {
   act, canAct, holdToEnd, holdUntilSignal, newGame, price, result, RISK_LIMIT_BPS, signalsAt, START_UNITS,
   tradeCostBps, value, type Action, type GameState,
 } from "../game/engine";
+import { recordScenario } from "../learn/progress";
 import type { Backend, Scenario, ScenarioInfo } from "../types";
 import { DevChart } from "./DevChart";
 
-export function Scenarios({ backend }: { backend: Backend }) {
+export function Scenarios({ backend, initial }: { backend: Backend; initial?: string }) {
   const [list, setList] = useState<ScenarioInfo[] | null>(null);
   const [picked, setPicked] = useState<ScenarioInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.scenarios().then((r) => setList(r.data)).catch((e: Error) => setError(e.message));
-  }, []);
+    api.scenarios()
+      .then((r) => {
+        setList(r.data);
+        if (initial) setPicked(r.data.find((s) => s.id === initial) ?? null);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [initial]);
 
-  if (picked) return <Game info={picked} backend={backend} onExit={() => setPicked(null)} />;
+  if (picked) return <Game info={picked} backend={backend} onExit={() => setPicked(null)} totalScenarios={list?.length ?? 4} />;
 
   return (
     <>
-      <div className="headline">
-        <h1>Scenarios</h1>
-        <span className="muted small">Replay real depegs hour by hour. You are the bank's stablecoin risk officer.</span>
-      </div>
+      <p className="muted" style={{ marginTop: -8 }}>Replay real depegs hour by hour. You are the bank's stablecoin risk officer.</p>
       {error && <div className="error">{error}</div>}
       {!list && !error && <div className="loading">Loading scenarios…</div>}
       <div className="grid cards">
@@ -44,7 +47,7 @@ export function Scenarios({ backend }: { backend: Backend }) {
   );
 }
 
-function Game({ info, backend, onExit }: { info: ScenarioInfo; backend: Backend; onExit: () => void }) {
+function Game({ info, backend, onExit, totalScenarios }: { info: ScenarioInfo; backend: Backend; onExit: () => void; totalScenarios: number }) {
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
   const [started, setStarted] = useState(false);
@@ -98,7 +101,7 @@ function Game({ info, backend, onExit }: { info: ScenarioInfo; backend: Backend;
     );
   }
 
-  if (game.finished) return <Result info={info} steps={steps} game={game} onExit={onExit} onRetry={() => setGame(newGame(steps))} />;
+  if (game.finished) return <Result info={info} steps={steps} game={game} onExit={onExit} onRetry={() => setGame(newGame(steps))} totalScenarios={totalScenarios} />;
 
   return <Desk info={info} steps={steps} game={game} setGame={setGame} onExit={onExit} meta={meta} ccy={ccy} />;
 }
@@ -180,10 +183,18 @@ function Desk({ info, steps, game, setGame, onExit, meta, ccy }: {
   );
 }
 
-function Result({ info, steps, game, onExit, onRetry }: {
-  info: ScenarioInfo; steps: Scenario["steps"]; game: GameState; onExit: () => void; onRetry: () => void;
+function Result({ info, steps, game, onExit, onRetry, totalScenarios }: {
+  info: ScenarioInfo; steps: Scenario["steps"]; game: GameState; onExit: () => void; onRetry: () => void; totalScenarios: number;
 }) {
   const r = useMemo(() => result(game, steps), [game, steps]);
+  const [xp, setXp] = useState<number | null>(null);
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current) return; // once per finished game (StrictMode runs effects twice in dev)
+    recorded.current = true;
+    const earlyMover = r.withinLimit && r.firstActionStep !== null && (r.firstRuleStep === null || r.firstActionStep < r.firstRuleStep);
+    setXp(recordScenario(info.id, r.grade, { withinLimit: r.withinLimit, earlyMover, totalScenarios }));
+  }, [r, info.id, totalScenarios]);
   const ccy = info.pegCurrency;
   const at = (i: number | null) => (i === null ? "never" : fmtHour(steps[i].hourEnd));
   const lead = r.firstIndexStep !== null && r.firstDepegStep !== null ? r.firstDepegStep - r.firstIndexStep : null;
@@ -211,6 +222,7 @@ function Result({ info, steps, game, onExit, onRetry }: {
               <div className={`result-grade grade-${r.grade}`}>{r.grade}</div>
               <p style={{ margin: 0 }}>{r.verdict}</p>
             </div>
+            {xp !== null && <p className="small" style={{ color: "var(--accent)" }}>{xp > 0 ? `+${xp} XP (new best)` : "No new XP: your best grade here is already as good."}</p>}
             <dl className="kv num">
               <dt>Risk limit ({RISK_LIMIT_BPS} bps)</dt><dd>{r.withinLimit ? "kept" : "breached"}</dd>
               <dt>Your worst drawdown</dt><dd>{r.worstDrawdownBps.toFixed(0)} bps</dd>

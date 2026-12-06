@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { fmtBps, fmtHour, statusLabel } from "../format";
+import { recordCompare } from "../learn/progress";
 import type { Backend, CompareResult, Signal } from "../types";
 
 const REFRESH_MS = 60_000;
@@ -35,7 +36,7 @@ export function LiveDesk({ backend }: { backend: Backend }) {
   return (
     <>
       <div className="headline">
-        <h1>Live risk desk</h1>
+        <span className="muted">One status per stablecoin: the rule watches the level, the stress index the build-up.</span>
         <div className="row small muted">
           {meta && (
             <span className="num">
@@ -107,6 +108,7 @@ function ComparePanel() {
     setLoading(true);
     try {
       setRes((await api.compare()).data);
+      recordCompare();
       setError(null);
     } catch (e) {
       setError((e as Error).message);

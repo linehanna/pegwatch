@@ -48,6 +48,7 @@ fast **build-ups** (see `shared/ml/depeg_model.md`, the SVB and EURC-weekend cas
 | GET | `/api/alerts?hours=24&type=DEPEG` | Alerts (max 720 h) |
 | GET | `/api/depeg/latest` | Latest stress-index score per stablecoin |
 | GET | `/api/depeg/{assetId}?hours=48` | Score history |
+| GET | `/api/market/stablecoins` | Top ~30 stablecoins from CoinGecko (cached 5 min, key server-side) with peg deviation; EUR peg via Riksbank FX from the gold layer |
 | GET | `/api/scenarios` | Game scenarios (SVB 2023, Terra 2022, FTX 2022, EURC weekend 2026) |
 | GET | `/api/scenarios/{id}` | Hourly replay: deviation + stress score, same parameters as live scoring |
 
@@ -66,6 +67,7 @@ gcloud auth application-default set-quota-project pegwatch
 cd api\PegWatch.Api
 dotnet user-secrets set "Databricks:WarehouseId" "<warehouse id>"
 dotnet user-secrets set "Databricks:Token" "<personal access token>"
+dotnet user-secrets set "CoinGecko:ApiKey" "<CoinGecko demo key>"   # optional: keyless works, with lower limits
 
 # 3. Run and test
 dotnet run                      # http://localhost:5080
