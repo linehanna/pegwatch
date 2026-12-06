@@ -17,7 +17,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GoldService>();
 builder.Services.AddSingleton<ScenarioService>();
 builder.Services.Configure<CoinGeckoOptions>(builder.Configuration.GetSection("CoinGecko"));
-builder.Services.AddHttpClient(MarketService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient(MarketService.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(20);
+    // CoinGecko rejects requests without a descriptive User-Agent (HTTP 403)
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("PegWatch/0.5 (+https://github.com/linehanna/pegwatch)");
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<MarketService>();
 
