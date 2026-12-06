@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using PegWatch.Api.Data;
@@ -28,6 +30,22 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<MarketService>();
 
 builder.Services.AddProblemDetails();
+
+// Public demo on Cloud Run: limit each visitor so nobody can burn the BigQuery/Databricks/CoinGecko quotas.
+// Behind Cloud Run's proxy the client IP arrives in X-Forwarded-For.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("per-ip", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
@@ -35,13 +53,21 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithExposedHeaders("X-PegWatch-Backend", "X-Query-Ms")));
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors();
+app.UseRateLimiter();
+
+// In the container the built React app lives in wwwroot: serve it, and let the SPA handle its own routes
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 var defaultBackend = app.Configuration["PegWatch:DefaultBackend"] ?? "gcp";
 string[] backends = ["gcp", "databricks"];
 
-app.MapGet("/", () => Results.Ok(new
+var api = app.MapGroup("/api").RequireRateLimiting("per-ip");
+
+api.MapGet("/", () => Results.Ok(new
 {
     name = "PegWatch Decision API",
     backends,
@@ -54,8 +80,6 @@ app.MapGet("/", () => Results.Ok(new
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
-
-var api = app.MapGroup("/api");
 
 api.MapGet("/health", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
     Run(ctx, backend, async s => Results.Ok(new { backend = s.Name, freshness = await gold.FreshnessAsync(s, ct) })));
@@ -129,6 +153,10 @@ api.MapGet("/compare/signals", async (IServiceProvider sp, GoldService gold, Can
         runs,
     });
 });
+
+// Unknown /api paths are real 404s; every other unknown path is a page of the React app
+app.MapFallback("/api/{**rest}", () => Results.Problem("Unknown API endpoint", statusCode: 404));
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

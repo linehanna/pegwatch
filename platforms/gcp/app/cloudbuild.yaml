@@ -1,0 +1,18 @@
+# Build and push the PegWatch app image (React + .NET API).
+# Run from the REPO ROOT:
+#   gcloud builds submit . --config platforms/gcp/app/cloudbuild.yaml \
+#     --ignore-file=platforms/gcp/app/app.gcloudignore \
+#     --service-account=projects/pegwatch/serviceAccounts/pegwatch-build@pegwatch.iam.gserviceaccount.com
+substitutions:
+  _IMAGE: us-central1-docker.pkg.dev/${PROJECT_ID}/pegwatch/app:latest
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "platforms/gcp/app/Dockerfile", "-t", "${_IMAGE}", "."]
+
+images:
+  - ${_IMAGE}
+
+options:
+  logging: CLOUD_LOGGING_ONLY   # required when using a custom build service account
+  dynamic_substitutions: true

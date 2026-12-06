@@ -1,0 +1,17 @@
+# Upload only what the app image needs: web/, api/ and this folder. Never secrets, data or build output.
+/*
+!/web/
+!/api/
+!/platforms/
+/platforms/*
+!/platforms/gcp/
+/platforms/gcp/*
+!/platforms/gcp/app/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+api/**/bin/
+api/**/obj/
+api/PegWatch.Api.Tests/
+.env
+*.json.key
