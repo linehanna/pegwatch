@@ -2,6 +2,12 @@
 
 Application deadline: **SEB Tech Trainee Programme, 10 January 2027, 23:59 CET**.
 
+## Next session (agreed order)
+1. [ ] **GitHub Actions CI**: .NET tests, web build + Vitest on every push; badge in the README (< 1 h).
+2. [ ] **CV + cover letter** for the SEB ad (bring the current CV as Word/PDF or text).
+3. [ ] If time allows: **AI assistant for alerts**: explains an alert from the real data and proposes an action;
+       the risk officer approves or rejects; every decision logged (human in the loop, never acts on its own).
+
 ## Before the application
 - [ ] **README screenshots** → `docs/img/`: `overview.png`, `market-feed.png`, `scenario.png` (SVB game view or an A debrief),
       `learn.png`. Take them from the live demo (Win+Shift+S → Ctrl+S). Then restore the images in `README.md`
