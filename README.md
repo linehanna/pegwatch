@@ -5,7 +5,7 @@
 
 **[▶ Live demo](https://pegwatch-7n6w2aig6a-uc.a.run.app)** · [Platform comparison log](docs/comparison-log.md) · [Model notes](shared/ml/depeg_model.md)
 
-![PegWatch overview](docs/img/overview.png)
+<!-- TODO screenshots (docs/TODO.md): ![PegWatch overview](docs/img/overview.png) -->
 
 > The bank, treasury, clients and payments are **fictional**. Market and FX data are public. Not investment advice.
 
@@ -41,12 +41,14 @@
 
 ## Tour
 
-| | |
-|---|---|
-| **Overview**: peg-health rings, KPIs, 72-hour deviation chart, latest alerts | ![](docs/img/overview.png) |
-| **Market feed**: ~30 stablecoins by distance from the peg, live Coinbase ticks | ![](docs/img/market-feed.png) |
-| **Scenarios**: hold, reduce or exit hour by hour; graded on the risk limit first, cost second | ![](docs/img/scenario.png) |
-| **Learn**: six lessons with live widgets, quizzes, XP and badges | ![](docs/img/learn.png) |
+Open the **[live demo](https://pegwatch-7n6w2aig6a-uc.a.run.app)** (the first visit after a quiet period takes a few seconds to start):
+
+- **Overview**: peg-health rings, KPIs, a 72-hour deviation chart and the latest alerts
+- **Market feed**: ~30 stablecoins ranked by distance from the peg, with live Coinbase ticks
+- **Scenarios**: hold, reduce or exit hour by hour; graded on the risk limit first and cost second
+- **Learn**: six lessons with live widgets, quizzes, XP and badges
+
+<!-- TODO screenshots (docs/TODO.md): add docs/img/overview.png, market-feed.png, scenario.png, learn.png and restore a table here -->
 
 The data-platform switch (top right) changes which platform answers every query.
 
