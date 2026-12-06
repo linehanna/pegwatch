@@ -48,6 +48,8 @@ fast **build-ups** (see `shared/ml/depeg_model.md`, the SVB and EURC-weekend cas
 | GET | `/api/alerts?hours=24&type=DEPEG` | Alerts (max 720 h) |
 | GET | `/api/depeg/latest` | Latest stress-index score per stablecoin |
 | GET | `/api/depeg/{assetId}?hours=48` | Score history |
+| GET | `/api/scenarios` | Game scenarios (SVB 2023, Terra 2022, FTX 2022, EURC weekend 2026) |
+| GET | `/api/scenarios/{id}` | Hourly replay: deviation + stress score, same parameters as live scoring |
 
 Errors are RFC 7807 problem details: 400 for bad input, 502 when a platform query fails.
 

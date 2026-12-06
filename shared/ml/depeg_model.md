@@ -169,3 +169,10 @@ reference (FX markets closed). Both weekends show the same pattern.
 - **Design conclusion:** use both. The rule watches the level; the index catches fast build-ups early.
   The game should show them as two separate signals.
 - Live caveat: the newest hour can have only a few CoinGecko points (delivery lag); each hourly rebuild corrects it.
+
+### Update 6 Dec 2026: EURC crossed 50 bps
+The slide continued: EURC's hourly average crossed **-50 bps on Sun 6 Dec 11:00 UTC** (low about -53). In the game replay
+(`eurc-weekend-2026`) the index first warned at Sat 03:00 and the 25 bps rule at Sat 06:00, i.e. 32 h and 29 h ahead of
+the 50 bps level. Honest reading: on a slow drift most of that lead comes from the drift itself, and the rule gives
+nearly the same warning. **Test of the cause:** if EURC snaps back towards the peg when FX markets reopen on Monday,
+the weekend EUR reference explanation is the likely one.

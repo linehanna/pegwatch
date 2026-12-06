@@ -15,6 +15,7 @@ builder.Services.AddKeyedSingleton<IGoldStore, BigQueryGoldStore>("gcp");
 builder.Services.AddKeyedSingleton<IGoldStore, DatabricksGoldStore>("databricks");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<GoldService>();
+builder.Services.AddSingleton<ScenarioService>();
 
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -39,6 +40,7 @@ app.MapGet("/", () => Results.Ok(new
     {
         "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
+        "/api/scenarios", "/api/scenarios/{id}",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -72,6 +74,14 @@ api.MapGet("/depeg/{assetId}", (HttpContext ctx, GoldService gold, string assetI
 // The decision view: rule (level) + stress index (build-up), one status per stablecoin
 api.MapGet("/signals", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
     Run(ctx, backend, async s => Results.Ok(await gold.SignalsAsync(s, ct))));
+
+// Game scenarios: hour-by-hour replays of real depeg episodes, scored with the live stress-index parameters
+api.MapGet("/scenarios", () => Results.Ok(ScenarioCatalog.All));
+
+api.MapGet("/scenarios/{id}", (HttpContext ctx, ScenarioService scenarios, string id, string? backend, CancellationToken ct) =>
+    ScenarioCatalog.Find(id) is not { } info
+        ? Task.FromResult(Results.Problem($"Unknown scenario '{id}'", statusCode: 404))
+        : Run(ctx, backend, async s => Results.Ok(await scenarios.LoadAsync(s, info, ct))));
 
 // Platform comparison: the same question to both backends, side by side, with timings
 api.MapGet("/compare/signals", async (IServiceProvider sp, GoldService gold, CancellationToken ct) =>
