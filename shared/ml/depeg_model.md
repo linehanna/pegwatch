@@ -176,3 +176,14 @@ The slide continued: EURC's hourly average crossed **-50 bps on Sun 6 Dec 11:00 
 the 50 bps level. Honest reading: on a slow drift most of that lead comes from the drift itself, and the rule gives
 nearly the same warning. **Test of the cause:** if EURC snaps back towards the peg when FX markets reopen on Monday,
 the weekend EUR reference explanation is the likely one.
+
+### Update 6 Dec 2026 evening: two measurements disagree, which points to the reference rate
+At the same time on Sunday evening:
+- **Pipeline** (CoinGecko's EUR quote for EURC): about **-46 bps** -> OffPeg, index 3.06.
+- **Market feed** (CoinGecko's USD price for EURC, $1.0800, divided by Friday's **Riksbank** EUR/USD fixing 1.0801): **-0.9 bps**.
+
+EURC/USD has not moved against Friday's official rate, so the weekend "depeg" is most likely CoinGecko's weekend
+EUR/USD reference drifting away from the closed FX market, not EURC itself. Not yet conclusive (Riksbank is a Friday
+fixing, and a real EURC move would also show here); the Monday re-open test still decides it.
+**Design lesson:** a EUR stablecoin's peg is only as good as the EUR/USD you divide by. The live EURC signal should
+use one explicit, documented reference rate (and flag weekends) instead of the data vendor's implicit one.
