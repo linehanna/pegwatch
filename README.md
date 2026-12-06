@@ -1,68 +1,139 @@
 # PegWatch
 
-**Keeping watch over the peg.** A real-time stablecoin risk simulator.
+**Keeping watch over the peg.** A stablecoin risk desk built twice, on **Google Cloud** and on **Databricks**, with a
+.NET Decision API that can ask either platform, an early-warning model, and a learning game on real depegs.
 
-PegWatch is built **twice**: once on **Google Cloud** and once on **Databricks**, followed by a measured comparison of the two platforms.
+**[▶ Live demo](https://pegwatch-7n6w2aig6a-uc.a.run.app)** · [Platform comparison log](docs/comparison-log.md) · [Model notes](shared/ml/depeg_model.md)
 
-You play the risk officer of a fictional bank's stablecoin treasury. Live market data streams in. When a peg wobbles, volatility spikes or a payment looks unusual, you decide: hold, rebalance, pause settlement or block. An ML early-warning model and an AI agent advise you. You make the call, and every decision is written to an audit log.
+![PegWatch overview](docs/img/overview.png)
 
-> All client and payment data in this project is **synthetic**. Market and FX data comes from public sources. Nothing here is investment advice.
+> The bank, treasury, clients and payments are **fictional**. Market and FX data are public. Not investment advice.
 
-## Why two platforms?
+## In 30 seconds
 
-Choosing a data platform is an architecture decision with real trade-offs. Instead of guessing, this project implements the same pipeline, same gold tables and same ML model on both platforms, measures them against fixed criteria, and documents the result.
+- A stablecoin promises to be worth exactly $1 or €1. PegWatch measures how far it drifts from that **peg** (in basis
+  points) and warns a bank's treasury before a drift becomes a loss.
+- The whole data pipeline (ingestion → bronze → silver → gold → risk rules → model) runs **on both platforms** from
+  one shared schema contract, and the gold tables come out **identical**.
+- A **.NET 10 Decision API** answers every question from BigQuery *or* Databricks (`?backend=gcp|databricks`) and can
+  ask both at once to prove they agree.
+- A **React** front end: a live risk desk, a stablecoin market feed with live Coinbase ticks, a **scenario game**
+  (replay SVB 2023, Terra 2022, FTX 2022 and a weekend PegWatch recorded itself) and short lessons with quizzes.
+- Payment monitoring on synthetic cross-border payments: **45/45** MiCA breaches caught with no false hits, and
+  anomaly alerts at **85%** precision and **90%** recall (after warm-up).
+- Runs at **0 kr**: GCP free tier (Cloud Run scales to zero) and Databricks Free Edition.
+
+## What I found
+
+1. **The early warning works on a crisis it never saw.** Calibrated on 2022 only, the stress index flagged DAI at
+   00:00 UTC on 11 March 2023, **3 hours before** it fell through 50 bps in the SVB collapse, with about 1.6 false alarms per coin per week.
+2. **My first model learned the wrong direction of risk.** Every 2022 depeg was a fall *below* $1; in 2023 USDT traded
+   *above* $1 (68 of 68 hours). Signed features made the model blind to that. The fix: direction-free features.
+3. **The same algorithm gave different models on the two platforms.** BigQuery ML stopped after **2 iterations** by
+   default (1% progress rule) and looked good by accident; scikit-learn trained to convergence and overfitted 16
+   positive hours. A transparent, bank-style **stress index** beat both and gives identical results on both platforms.
+4. **A "depeg" that was really a data problem.** On the weekend of 5–6 Dec 2026 EURC looked 40–50 bps off its peg.
+   Measured a second way (its USD price against the Riksbank's official EUR/USD) it was **−0.9 bps**: the drift came
+   from the data vendor's weekend EUR rate. Lesson: a euro coin's peg is only as good as the rate you divide by.
+5. **Platform differences are mostly operational.** Identical results, but BigQuery answered the API in about **0.5 s**
+   against Databricks' **0.9–1.8 s warm and about 10 s from a cold warehouse**; the Databricks scheduler once silently skipped
+   24 hours; BigQuery ML caps training at 49 iterations per run. Details in the [comparison log](docs/comparison-log.md).
+
+## Tour
+
+| | |
+|---|---|
+| **Overview**: peg-health rings, KPIs, 72-hour deviation chart, latest alerts | ![](docs/img/overview.png) |
+| **Market feed**: ~30 stablecoins by distance from the peg, live Coinbase ticks | ![](docs/img/market-feed.png) |
+| **Scenarios**: hold, reduce or exit hour by hour; graded on the risk limit first, cost second | ![](docs/img/scenario.png) |
+| **Learn**: six lessons with live widgets, quizzes, XP and badges | ![](docs/img/learn.png) |
+
+The data-platform switch (top right) changes which platform answers every query.
 
 ## Architecture
 
-```
-Data sources ─► Ingestion ─► Bronze ─► Silver ─► Gold ─► ML + AI agent ─► Decision API ─► Game UI
-             (built twice: platforms/gcp and platforms/databricks)        (shared, switchable backend)
+```mermaid
+flowchart LR
+  subgraph Sources
+    CB[Coinbase] --- CG[CoinGecko] --- RB[Riksbank] --- ES[ESMA MiCA register] --- SY[Synthetic payments]
+  end
+  subgraph GCP[Google Cloud]
+    CR[Cloud Run jobs + Scheduler] --> GCS[(Cloud Storage<br/>bronze)] --> BQ[(BigQuery<br/>silver + gold)]
+    BQ --> SQ[Scheduled query:<br/>risk rules + stress index]
+  end
+  subgraph DBX[Databricks]
+    JB[Jobs] --> VOL[(UC volume<br/>bronze)] --> LF[Lakeflow pipeline] --> DT[(Delta<br/>silver + gold)]
+    DT --> NB[Job: risk rules +<br/>stress index, MLflow]
+  end
+  Sources --> CR
+  Sources --> JB
+  BQ --> API[.NET 10 Decision API<br/>?backend=gcp or databricks]
+  DT --> API
+  API --> WEB[React app]
+  CB -. live ticks .-> WEB
 ```
 
 | Layer | Google Cloud | Databricks |
 |---|---|---|
-| Live data | e2-micro VM, WebSocket collector | Scheduled micro-batch jobs |
-| Batch jobs | Cloud Run jobs + Cloud Scheduler | Databricks Jobs |
-| Storage | Cloud Storage + BigQuery | Delta tables, Unity Catalog |
-| Transformations | BigQuery SQL | Lakeflow declarative pipeline |
-| ML | BigQuery ML | MLflow + scikit-learn |
-| IaC | Terraform | Databricks Asset Bundles |
+| Ingestion | Cloud Run jobs + Cloud Scheduler (Python, shared code) | Databricks Jobs (same Python package) |
+| Bronze | Cloud Storage, BigQuery external tables | Unity Catalog volume, Auto Loader |
+| Silver / gold | BigQuery SQL, hourly scheduled query | Lakeflow declarative pipeline + SQL tasks |
+| Model | BigQuery ML (logistic regression tried, then rejected) + stress index in SQL | scikit-learn + MLflow registry, stress index in SQL |
+| Serving | Cloud Run (web + API in one container) | SQL Statement Execution API via a serverless SQL warehouse |
+| Infrastructure | Terraform | Databricks SDK setup notebooks |
 
-Both platforms must produce identical gold tables (see `shared/` for the schema contract). The API selects a backend with `BACKEND=gcp` or `BACKEND=databricks`.
+**One contract, two platforms.** `shared/schema/gold_contract.yaml` generates the DDL for both, and the risk rules
+are specified once in `shared/schema/risk_rules.md`. The API's SQL is written once (`{gold}` placeholders, `@`
+parameters, `QUALIFY`, `UNPIVOT`) and runs on both.
 
-## Data sources
+## The depeg model in one paragraph
 
-| Source | Data | Frequency |
-|---|---|---|
-| Coinbase Exchange WebSocket | Live prices and trades | Real-time |
-| CoinGecko API (Demo) | Price history, stablecoin prices | Hourly / backfill |
-| Riksbank SWEA API | SEK exchange rates, policy rate | Daily |
-| ESMA interim MiCA register | Authorised stablecoin issuers and CASPs | Weekly |
-| Synthetic generator | Fictional corporate clients and payments | Generated |
+Seven direction-free signals per hour (distance from the peg, its change over 1 h and 6 h, the largest distance in 24 h,
+intra-hour range, 24 h volatility, volume against the last 7 days) are standardised against 2022 and averaged. The alarm
+threshold is the 99th percentile of calm 2022 hours. Tested on 2023: **11 of 13** pre-depeg hours caught, calm-hour
+AUC **0.995**, identical on both platforms. A simple **rule** (confirmed deviation ≥ 25 / 50 bps) watches the *level*,
+and the index catches fast *build-ups*; the API combines them into one status. Honest caveat: 2023 was looked at while
+choosing the design, so the clean test is forward, on live data. Full story: [`shared/ml/depeg_model.md`](shared/ml/depeg_model.md).
 
-Market data provided by CoinGecko.
+## Engineering practices
 
-## Repository structure
+- **Tests:** xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the game engine.
+- **Secrets** live only in Secret Manager / Databricks secret scopes / `dotnet user-secrets`, never in code or Terraform state.
+- **Least privilege:** the public app's service account can only *read* silver and gold.
+- **A public link that can't burn quotas:** 60 requests a minute per visitor, CoinGecko responses cached for 5 minutes, max 1 instance.
+- **Data quality:** confirmed deviations (one bad print never alerts), freshness checks that fail the run on purpose and
+  email me, and warm-up rules for rolling windows.
+- **Platform comparison as a feature:** `/api/compare/signals` asks both platforms and classifies any difference as
+  `timing`, `result` or `missing`.
+
+## Repository
 
 ```
-shared/                 source clients, synthetic data generator, gold schema contract
-platforms/gcp/          Terraform, Cloud Run jobs, BigQuery SQL, BigQuery ML
-platforms/databricks/   Asset Bundle, pipeline, MLflow notebooks
-api/                    C# .NET Decision API (switchable backend)
-web/                    React + TypeScript game UI
-docs/                   architecture, data sources, comparison log, final comparison
+shared/                 Python source clients, synthetic data, gold contract, risk rules, model notes
+platforms/gcp/          Terraform, ingestion image, BigQuery SQL, BigQuery ML, Cloud Run app
+platforms/databricks/   setup notebooks, Lakeflow pipeline, SQL tasks, MLflow training
+api/                    .NET 10 Decision API + xUnit tests
+web/                    React 19 + TypeScript (Vite), no UI or chart libraries
+docs/                   comparison log, setup checklist, screenshots
 ```
 
-## Responsible AI
+## Run it locally
 
-- The AI agent explains and recommends. It never executes an action on its own.
-- Every recommendation and every human decision is logged with a timestamp and reason.
-- Model performance (including where it was wrong) is shown in the UI.
+```powershell
+# API (needs: gcloud auth application-default login; Databricks warehouse id + token in user-secrets)
+cd api\PegWatch.Api ; dotnet run          # http://localhost:5080/api
+# Web
+cd web ; npm install ; npm run dev        # http://localhost:5173
+```
 
-## Cost
+Setup per platform: [`platforms/gcp/infra/README.md`](platforms/gcp/infra/README.md),
+[`platforms/gcp/app/README.md`](platforms/gcp/app/README.md), [`api/README.md`](api/README.md).
 
-Target: **0 kr** on both platforms, using the Google Cloud free tier and Databricks Free Edition. Cost findings are tracked in `docs/comparison-log.md`.
+## Not built (yet)
 
-## Status
+- An AI assistant that explains alerts (the API's `explanation` field is rule-based today).
+- The live WebSocket collector on the free e2-micro VM: the VM exists, but prices are collected hourly; live ticks go straight to the browser.
+- Accounts: learning progress is stored in the browser.
+- A fixed EUR/USD reference with weekend flags in the pipeline (see finding 4).
 
-🚧 Work in progress. See `docs/comparison-log.md` for progress and findings.
+Market data provided by [CoinGecko](https://www.coingecko.com) and Coinbase; FX from Sveriges Riksbank; MiCA registers from ESMA.
