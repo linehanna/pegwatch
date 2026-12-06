@@ -30,7 +30,8 @@ public sealed record MarketSnapshot(
 /// Live stablecoin market table. Prices come from CoinGecko (server-side, so the key never reaches the
 /// browser, and cached); the EUR peg uses the Riksbank EUR/USD from the selected platform's gold layer.
 /// </summary>
-public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, IOptions<CoinGeckoOptions> options, TimeProvider clock)
+public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, IOptions<CoinGeckoOptions> options, TimeProvider clock,
+                                   ILogger<MarketService> log)
 {
     public const string HttpClientName = "coingecko";
     private readonly CoinGeckoOptions _opt = options.Value;
@@ -47,7 +48,13 @@ public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, I
         {
             e.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
             try { return await EurUsdAsync(store, ct); }
-            catch { return (Rate: (double?)null, Date: (string?)null); } // the feed still works, EUR coins just lose their deviation
+            catch (Exception ex)
+            {
+                // The feed still works; EUR coins just lose their deviation. Retry in 5 min, not 1 h.
+                log.LogWarning(ex, "EUR/USD from {Backend} failed", store.Name);
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                return (Rate: (double?)null, Date: (string?)null);
+            }
         });
 
         var coins = raw.Data.Select(c => ToCoin(c!, fx.Rate)).ToList();
@@ -74,7 +81,7 @@ public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, I
         var rows = await store.QueryAsync("""
             SELECT currency_pair, rate_date, rate
             FROM {gold}.fct_fx_daily
-            WHERE rate_date >= @since
+            WHERE rate_date >= CAST(@since AS DATE)  -- rate_date is a DATE; compare like with like
             QUALIFY ROW_NUMBER() OVER (PARTITION BY currency_pair ORDER BY rate_date DESC) = 1
             """, [new("since", clock.GetUtcNow().AddDays(-14), ParamType.Timestamp)], ct);
         var eur = rows.FirstOrDefault(r => r.String("currency_pair") == "EURSEK");
@@ -92,18 +99,24 @@ public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, I
     {
         var symbol = c["symbol"]?.GetValue<string>()?.ToUpperInvariant() ?? "";
         var price = Num(c["current_price"]);
+        // EUR-named coins are always EUR-pegged: never measure them against $1, even when a
+        // EUR price happens to land between 0.9 and 1.1 dollars (EURC at $1.078 did exactly that).
+        var eurNamed = symbol.Contains("EUR", StringComparison.Ordinal);
         string peg = "other";
         double? dev = null;
-        if (price is > 0.9 and < 1.1)
+        if (eurNamed)
+        {
+            if (price is not null && eurUsd is > 0 && price / eurUsd is > 0.9 and < 1.1)
+            {
+                peg = "EUR";
+                dev = (price.Value / eurUsd.Value - 1) * 10_000;
+            }
+            else if (eurUsd is null) peg = "EUR"; // EUR peg, but no rate to measure it with
+        }
+        else if (price is > 0.9 and < 1.1)
         {
             peg = "USD";
             dev = (price.Value - 1) * 10_000;
-        }
-        else if (price is not null && eurUsd is > 0 && symbol.Contains("EUR", StringComparison.Ordinal)
-                 && price / eurUsd is > 0.9 and < 1.1)
-        {
-            peg = "EUR";
-            dev = (price.Value / eurUsd.Value - 1) * 10_000;
         }
 
         var spark = c["sparkline_in_7d"]?["price"]?.AsArray().Select(Num).OfType<double>().ToList() ?? [];

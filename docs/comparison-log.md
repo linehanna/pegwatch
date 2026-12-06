@@ -137,3 +137,13 @@ Write a line every time you notice something about either platform. The final co
 - After restricting the decision view to complete hours: **`identical: true`** on all three stablecoins (same status, score and deviation).
   Warm latency: GCP 524-572 ms, Databricks 879-1,782 ms. Known edge: the rule alert can still come from the current hour, so in the
   :20-:25 window between the two schedules the platforms can briefly disagree; the compare endpoint reports that as `timing`.
+
+## 2026-12-06: Deployed to Cloud Run
+
+- One container (React build in wwwroot + .NET 10 API), alpine, non-root; min 0 / max 1 instance, CPU only during requests.
+- Service account `pegwatch-app`: BigQuery dataViewer on silver + gold, jobUser; secrets (Databricks token, CoinGecko key)
+  from Secret Manager; `invoker_iam_disabled` for a public link; 60 requests/min per visitor.
+- Both backends answer from Cloud Run with identical signals (EURC OffPeg -46.4 bps, index 3.06).
+- Bug found only in the cloud: the EUR/USD query compared a DATE column with a TIMESTAMP parameter (BigQuery rejects it), and
+  the error was swallowed, so EURC fell into the USD branch (+780 bps). Fixed with CAST(@since AS DATE), EUR-named coins never
+  measured against $1, the error now logged, and a regression test. Lesson: never swallow errors silently.

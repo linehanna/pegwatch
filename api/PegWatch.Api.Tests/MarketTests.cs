@@ -46,5 +46,15 @@ public class MarketTests
     {
         var c = MarketService.ToCoin(Coin("EURC", 1.1554), eurUsd: null);
         Assert.Null(c.DevBps);
+        Assert.Equal("EUR", c.Peg);
+    }
+
+    [Fact]
+    public void Eur_coin_priced_near_one_dollar_is_never_measured_against_the_dollar()
+    {
+        // Regression: EURC at $1.078 with no FX rate was reported as +780 bps against $1
+        var c = MarketService.ToCoin(Coin("EURC", 1.078), eurUsd: null);
+        Assert.Equal("EUR", c.Peg);
+        Assert.Null(c.DevBps);
     }
 }
