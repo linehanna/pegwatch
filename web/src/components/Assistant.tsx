@@ -2,6 +2,12 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { fmtHour } from "../format";
 import type { AssistantAnswer, Backend, DecisionLogged, Recommendation } from "../types";
+import { OfficerPicker, PENDING_EVENT, useOfficer } from "./FourEyes";
+
+const NEEDS_SECOND: Partial<Record<Recommendation, string>> = {
+  reduce: "needs a second approval by a different officer",
+  exit: "needs a second approval by the head of market risk",
+};
 
 /**
  * One request per asset + platform at a time. React's development mode runs effects twice; without this,
@@ -34,6 +40,7 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
   const [logged, setLogged] = useState<DecisionLogged | null>(null);
   const [busy, setBusy] = useState(false);
   const [showFacts, setShowFacts] = useState(false);
+  const [officer] = useOfficer();
 
   useEffect(() => {
     let alive = true;
@@ -50,8 +57,9 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
     setBusy(true);
     try {
       const rec = decision === "approved" ? answer.explanation.recommendation : override ?? answer.explanation.recommendation;
-      const r = await api.decide(answer, decision, rec, note);
+      const r = await api.decide(answer, decision, rec, note, officer);
       setLogged(r.data);
+      if (r.data.status === "pending_second_approval") window.dispatchEvent(new Event(PENDING_EVENT));
       addHistory({ ...r.data, assetId, backend, generatedBy: answer.generatedBy, note, aiRecommendation: answer.explanation.recommendation });
     } catch (e) {
       setError((e as Error).message);
@@ -108,7 +116,10 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
 
           {!logged ? (
             <div className="assist-decide">
-              <h3 style={{ marginTop: 16 }}>Your decision</h3>
+              <div className="headline" style={{ marginTop: 16, marginBottom: 8 }}>
+                <h3 style={{ margin: 0 }}>Your decision</h3>
+                <OfficerPicker />
+              </div>
               <textarea className="note" maxLength={280} placeholder="Reason (optional, logged with your decision)"
                         value={note} onChange={(ev) => setNote(ev.target.value)} />
               <div className="row" style={{ marginTop: 8 }}>
@@ -124,12 +135,22 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
                 </select>
                 <button className="btn danger" disabled={busy} onClick={() => decide("rejected")}>Reject</button>
               </div>
+              {(() => {
+                const chosen = override ?? e.recommendation;
+                const rule = NEEDS_SECOND[chosen];
+                return rule ? (
+                  <p className="small warn-text" style={{ marginBottom: 0 }}>Four eyes: {REC_LABEL[chosen]} {rule}.</p>
+                ) : null;
+              })()}
               <p className="small muted">Nothing is traded. Your decision is written to the audit log with a timestamp.</p>
             </div>
           ) : (
-            <div className="callout tip" style={{ marginTop: 14 }}>
-              <b className="k">Logged</b>
+            <div className={`callout ${logged.status === "final" ? "tip" : "warn"}`} style={{ marginTop: 14 }}>
+              <b className="k">{logged.status === "final" ? "Logged" : "Waiting"}</b>
               {logged.decision === "approved" ? "Approved" : "Rejected"}: {REC_LABEL[logged.recommendation]} · decision {logged.decisionId} · {fmtHour(logged.loggedAt)}
+              {logged.status === "pending_second_approval" && (
+                <> · not final yet: it {NEEDS_SECOND[logged.recommendation]}. It is listed under “Waiting for a second approval”.</>
+              )}
             </div>
           )}
         </>
@@ -213,7 +234,10 @@ export function DecisionHistory() {
               <td>{fmtHour(h.loggedAt)}</td>
               <td className="asset">{h.assetId}</td>
               <td>{REC_LABEL[h.aiRecommendation]} <span className="muted small">({h.generatedBy})</span></td>
-              <td>{h.decision === "approved" ? "✓ approved" : "✕ rejected"} → <b>{REC_LABEL[h.recommendation]}</b></td>
+              <td>
+                {h.decision === "approved" ? "✓ approved" : "✕ rejected"} → <b>{REC_LABEL[h.recommendation]}</b>
+                {h.status === "pending_second_approval" && <span className="muted small"> (sent for second approval)</span>}
+              </td>
               <td className="muted">{h.note || "–"}</td>
             </tr>
           ))}

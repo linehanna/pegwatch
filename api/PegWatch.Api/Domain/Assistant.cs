@@ -54,9 +54,11 @@ public sealed record AssistantAnswer(
     DateTimeOffset CreatedAt, Explanation Explanation, JsonObject Facts, GroundingReport Grounding);
 
 public sealed record DecisionRequest(string ExplanationId, string AssetId, string Backend, string Recommendation,
-                                     string Decision, string? Note);
+                                     string Decision, string? Note, string? Officer = null);
 
-public sealed record DecisionLogged(string DecisionId, DateTimeOffset LoggedAt, string Decision, string Recommendation);
+/// <summary>Status: "final", or "pending_second_approval" when the action needs four eyes (see FourEyes.cs).</summary>
+public sealed record DecisionLogged(string DecisionId, DateTimeOffset LoggedAt, string Decision, string Recommendation,
+                                    string Officer = "", string Status = "final");
 
 public sealed class AssistantService(
     GoldService gold, IHttpClientFactory http, IMemoryCache cache, IOptions<AssistantOptions> options,
@@ -136,19 +138,24 @@ public sealed class AssistantService(
     };
 
     /// <summary>Human decision → audit log. On Cloud Run, JSON logs land in Cloud Logging (append-only for the app).</summary>
+    /// The officer is a name picked in the browser (a demo desk roster, not authentication).
     public DecisionLogged LogDecision(DecisionRequest d, string? clientIp)
     {
-        var logged = new DecisionLogged(Guid.NewGuid().ToString("N")[..12], clock.GetUtcNow(), d.Decision, d.Recommendation);
+        var officer = d.Officer ?? "unknown";
+        var status = Desk.NeedsSecondApproval(d.Recommendation) ? "pending_second_approval" : "final";
+        var logged = new DecisionLogged(Guid.NewGuid().ToString("N")[..12], clock.GetUtcNow(), d.Decision, d.Recommendation,
+                                        officer, status);
+        // Free-text note last but one: the replay in FourEyes.cs reads it up to the final " client="
         log.LogInformation(
             "AUDIT assistant_decision {DecisionId} explanation={ExplanationId} asset={AssetId} backend={Backend} " +
-            "recommendation={Recommendation} decision={Decision} note={Note} client={Client}",
+            "recommendation={Recommendation} decision={Decision} officer={Officer} four_eyes={FourEyes} note={Note} client={Client}",
             logged.DecisionId, d.ExplanationId, d.AssetId, d.Backend, d.Recommendation, d.Decision,
-            Clean(d.Note), clientIp ?? "unknown");
+            officer, status == "final" ? "not_required" : "pending", Clean(d.Note), clientIp ?? "unknown");
         return logged;
     }
 
     /// <summary>Notes are free text from the public: one line, max 280 characters.</summary>
-    private static string Clean(string? note) =>
+    internal static string Clean(string? note) =>
         note is null ? "" : new string(note.Select(c => char.IsControl(c) ? ' ' : c).Take(280).ToArray()).Trim();
 
     // -----------------------------------------------------------------------

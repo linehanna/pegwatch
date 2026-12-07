@@ -151,6 +151,35 @@ export interface DecisionLogged {
   loggedAt: string;
   decision: "approved" | "rejected";
   recommendation: Recommendation;
+  officer: string;
+  /** reduce/exit wait for a second officer (four eyes) */
+  status: "final" | "pending_second_approval";
+}
+
+// --- Four eyes ---
+export interface Officer { id: string; name: string; role: string; headOfRisk: boolean }
+
+export interface PendingDecision {
+  decisionId: string;
+  explanationId: string;
+  assetId: string;
+  backend: Backend;
+  action: Recommendation;
+  firstOfficer: string;
+  note: string;
+  createdAt: string;
+  lapsesAt: string;
+  requirement: string;
+}
+
+export interface SecondApprovalLogged {
+  decisionId: string;
+  assetId: string;
+  action: Recommendation;
+  firstOfficer: string;
+  secondOfficer: string;
+  outcome: "confirmed" | "vetoed";
+  loggedAt: string;
 }
 
 // --- Ops page (/api/ops) ---

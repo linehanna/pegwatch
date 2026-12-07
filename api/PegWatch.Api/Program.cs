@@ -43,6 +43,7 @@ builder.Services.AddHttpClient(AssistantService.HttpClientName, c =>
 });
 builder.Services.AddSingleton<AssistantService>();
 builder.Services.AddSingleton<OpsService>();
+builder.Services.AddSingleton<FourEyesService>();
 
 builder.Services.AddProblemDetails();
 
@@ -96,7 +97,8 @@ api.MapGet("/", () => Results.Ok(new
         "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
         "/api/scenarios", "/api/scenarios/{id}", "/api/market/stablecoins",
-        "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision", "/api/ops",
+        "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision", "/api/assistant/pending",
+        "POST /api/assistant/decision/{id}/second", "/api/assistant/officers", "/api/ops",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -141,14 +143,31 @@ api.MapPost("/assistant/explain/{assetId}", (HttpContext ctx, AssistantService a
             : Results.Problem($"No recent signal for '{assetId}'", statusCode: 404)))
    .RequireRateLimiting("assistant");
 
-api.MapPost("/assistant/decision", (HttpContext ctx, AssistantService assistant, DecisionRequest d) =>
+api.MapPost("/assistant/decision", (HttpContext ctx, AssistantService assistant, FourEyesService fourEyes, DecisionRequest d) =>
 {
+    if (Desk.Find(d.Officer) is null) return Results.Problem("Pick who you are on the desk (officer)", statusCode: 400);
     if (d.Decision is not ("approved" or "rejected")) return Results.Problem("Decision must be 'approved' or 'rejected'", statusCode: 400);
     if (!Recommendations.All.Contains(d.Recommendation)) return Results.Problem("Unknown recommendation", statusCode: 400);
     if (!ValidId(d.AssetId) || !Regex.IsMatch(d.ExplanationId ?? "", "^[a-f0-9]{12}$") || !backends.Contains(d.Backend))
         return Results.Problem("Invalid request", statusCode: 400);
-    return Results.Ok(assistant.LogDecision(d, ctx.Connection.RemoteIpAddress?.ToString()));
-}).RequireRateLimiting("assistant");
+    var logged = assistant.LogDecision(d, ctx.Connection.RemoteIpAddress?.ToString());
+    if (logged.Status == "pending_second_approval") fourEyes.Add(d, logged);
+    return Results.Ok(logged);
+}); // decisions cost no AI quota: the normal per-visitor limit applies
+
+// Four-eyes: reduce/exit need a second, different officer (exit: the head of market risk)
+api.MapGet("/assistant/officers", () => Results.Ok(Desk.Roster));
+
+api.MapGet("/assistant/pending", async (FourEyesService fourEyes, CancellationToken ct) =>
+    Results.Ok(await fourEyes.PendingAsync(ct)));
+
+api.MapPost("/assistant/decision/{decisionId}/second", async (HttpContext ctx, FourEyesService fourEyes, string decisionId,
+                                                              SecondApprovalRequest r, CancellationToken ct) =>
+{
+    if (!Regex.IsMatch(decisionId, "^[a-f0-9]{12}$")) return Results.Problem("Invalid decision id", statusCode: 400);
+    var (result, error, status) = await fourEyes.ResolveAsync(decisionId, r, ctx.Connection.RemoteIpAddress?.ToString(), ct);
+    return result is not null ? Results.Ok(result) : Results.Problem(error, statusCode: status);
+});
 
 // Game scenarios: hour-by-hour replays of real depeg episodes, scored with the live stress-index parameters
 api.MapGet("/scenarios", () => Results.Ok(ScenarioCatalog.All));

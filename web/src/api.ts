@@ -1,4 +1,4 @@
-import type { Alert, Asset, AssistantAnswer, DecisionLogged, Recommendation, Backend, CompareResult, MarketSnapshot, OpsReport, PricePoint, Scenario, ScenarioInfo, Signal, Timed } from "./types";
+import type { Alert, Asset, AssistantAnswer, DecisionLogged, Recommendation, Backend, CompareResult, MarketSnapshot, Officer, OpsReport, PendingDecision, PricePoint, SecondApprovalLogged, Scenario, ScenarioInfo, Signal, Timed } from "./types";
 
 async function get<T>(path: string, init?: RequestInit): Promise<Timed<T>> {
   const res = await fetch(path, { ...init, headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
@@ -30,10 +30,17 @@ export const api = {
     get<PricePoint[]>(`/api/prices/${encodeURIComponent(assetId)}?hours=${hours}&backend=${backend}`),
   explain: (assetId: string, backend: Backend) =>
     get<AssistantAnswer>(`/api/assistant/explain/${encodeURIComponent(assetId)}?backend=${backend}`, { method: "POST" }),
-  decide: (a: AssistantAnswer, decision: "approved" | "rejected", recommendation: Recommendation, note: string) =>
+  decide: (a: AssistantAnswer, decision: "approved" | "rejected", recommendation: Recommendation, note: string, officer: string) =>
     get<DecisionLogged>("/api/assistant/decision", {
       method: "POST",
-      body: JSON.stringify({ explanationId: a.id, assetId: a.assetId, backend: a.backend, recommendation, decision, note: note || null }),
+      body: JSON.stringify({ explanationId: a.id, assetId: a.assetId, backend: a.backend, recommendation, decision, note: note || null, officer }),
+    }),
+  officers: () => get<Officer[]>("/api/assistant/officers"),
+  pending: () => get<PendingDecision[]>("/api/assistant/pending"),
+  second: (decisionId: string, officer: string, outcome: "confirmed" | "vetoed", note: string) =>
+    get<SecondApprovalLogged>(`/api/assistant/decision/${decisionId}/second`, {
+      method: "POST",
+      body: JSON.stringify({ officer, outcome, note: note || null }),
     }),
   ops: () => get<OpsReport>("/api/ops"),
   market: (backend: Backend) => get<MarketSnapshot>(`/api/market/stablecoins?backend=${backend}`),

@@ -3,6 +3,7 @@ import { api } from "../api";
 import { fmtBps, fmtHour, statusLabel } from "../format";
 import { recordCompare } from "../learn/progress";
 import { AssistantPanel, DecisionHistory } from "./Assistant";
+import { PendingApprovals } from "./FourEyes";
 import type { Backend, CompareResult, Signal } from "../types";
 
 const REFRESH_MS = 60_000;
@@ -67,6 +68,7 @@ export function LiveDesk({ backend }: { backend: Backend }) {
         <span><span className="pill s-Normal">Normal</span></span>
       </div>
 
+      <PendingApprovals />
       <DecisionHistory />
       <ComparePanel />
     </>

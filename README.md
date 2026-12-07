@@ -111,6 +111,7 @@ which must answer in a fixed JSON schema.
 | Rule | How it is enforced |
 |---|---|
 | It recommends, a human decides | The API has no trading action; approve/reject is a separate call by the risk officer |
+| Four eyes (segregation of duties) | *Reduce* needs a second, different officer; *exit* needs the head of market risk; unconfirmed after 24 h = lapsed. Enforced on the server (403 for your own decision), every step audit-logged. Pending approvals live in memory and are **replayed from the audit log in BigQuery** after a cold start. Officers are a demo roster, not sign-in: in a bank they would come from the identity provider |
 | No invented numbers | Every figure in the answer is **fact-checked** against the facts in code (`Grounding.cs`): a figure that is not a rounding of a fact is shown to the officer in a warning and confidence drops to *low*. Costs and headroom are pre-computed, so the model never does arithmetic. Eval set incl. the real 7 Dec EURC answer: `GroundingTests.cs` |
 | Only allowed actions | Recommendation must be `monitor`, `hold`, `reduce` or `exit`; anything else is rejected (tested) |
 | Honest when it can't answer | Flash-Lite → retry → Flash, 10 s per attempt; then a clearly labelled rule-based explanation |
