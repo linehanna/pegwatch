@@ -13,7 +13,8 @@ namespace PegWatch.Api.Domain;
 //   2. It only sees facts PegWatch computed, and the facts are shown next to the answer.
 //   3. Its recommendation must be one of a fixed set; anything else is rejected.
 //   4. If the model is unavailable, a clearly labelled rule-based explanation is returned instead.
-//   5. Every human decision is written to the audit log (Cloud Logging on Cloud Run).
+//   5. Every explanation served and every human decision is written to the audit log
+//      (Cloud Logging on Cloud Run), linked by the explanation id.
 // Only public market data and fictional bank data are sent: Gemini's free tier may use prompts
 // to improve Google's products, so nothing personal or confidential may ever go in.
 // ---------------------------------------------------------------------------
@@ -22,10 +23,11 @@ public sealed class AssistantOptions
 {
     /// <summary>Gemini API key (Google AI Studio). Empty = rule-based explanations only.</summary>
     public string ApiKey { get; set; } = "";
-    /// <summary>Model id; the "latest" alias follows Google's current Flash model.</summary>
-    public string Model { get; set; } = "gemini-flash-latest";
-    /// <summary>Tried when the main model is overloaded (503) or rate-limited (429).</summary>
-    public string FallbackModel { get; set; } = "gemini-flash-lite-latest";
+    /// <summary>First choice. Flash-Lite answers in ~2 s; the facts are small and the output schema is strict,
+    /// so the larger Flash model adds latency (and 503s on the free tier) without a better answer.</summary>
+    public string Model { get; set; } = "gemini-flash-lite-latest";
+    /// <summary>Tried when the main model is overloaded (503), rate-limited (429) or slow.</summary>
+    public string FallbackModel { get; set; } = "gemini-flash-latest";
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
     /// <summary>Same asset + same data hour + same backend → reuse the explanation (saves free-tier quota).</summary>
     public int CacheMinutes { get; set; } = 30;
@@ -69,7 +71,11 @@ public sealed class AssistantService(
         if (facts is null) return null;
 
         var key = $"assist|{store.Name}|{assetId}|{facts["signal"]?["dataUpTo"]}|{_opt.Model}";
-        if (cache.TryGetValue(key, out AssistantAnswer? cached) && cached is not null) return cached;
+        if (cache.TryGetValue(key, out AssistantAnswer? cached) && cached is not null)
+        {
+            LogExplanation(cached, cached: true);
+            return cached;
+        }
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Explanation explanation;
@@ -98,8 +104,17 @@ public sealed class AssistantService(
             sw.ElapsedMilliseconds, clock.GetUtcNow(), explanation, facts);
         // Only cache real model answers: a fallback should be retried soon
         if (by == "gemini") cache.Set(key, answer, TimeSpan.FromMinutes(_opt.CacheMinutes));
+        LogExplanation(answer, cached: false);
         return answer;
     }
+
+    /// <summary>What the assistant told the desk, so a later decision can be traced back to it.</summary>
+    private void LogExplanation(AssistantAnswer a, bool cached) =>
+        log.LogInformation(
+            "AUDIT assistant_explanation {ExplanationId} asset={AssetId} backend={Backend} by={GeneratedBy} " +
+            "model={Model} recommendation={Recommendation} confidence={Confidence} ms={Ms} cached={Cached}",
+            a.Id, a.AssetId, a.Backend, a.GeneratedBy, a.Model, a.Explanation.Recommendation,
+            a.Explanation.Confidence, cached ? 0 : a.Ms, cached);
 
     /// <summary>Human decision → audit log. On Cloud Run, JSON logs land in Cloud Logging (append-only for the app).</summary>
     public DecisionLogged LogDecision(DecisionRequest d, string? clientIp)
@@ -208,12 +223,13 @@ public sealed class AssistantService(
 
     /// <summary>
     /// Free-tier models are often "experiencing high demand" (503), rate-limited (429) or simply slow.
-    /// Plan: main model → fallback model → (pause) fallback model once more, each attempt capped at 20 s.
+    /// Plan: main model → fallback model → (2 s pause) main model once more, each attempt capped at 20 s.
+    /// A 503 usually clears within seconds, so the quick model gets a second chance.
     /// A busy or slow model never blocks the visitor for long, and any other error fails at once.
     /// </summary>
     private async Task<(Explanation, string)> AskWithFallbackAsync(JsonObject facts, CancellationToken ct)
     {
-        var plan = new[] { _opt.Model, _opt.FallbackModel, _opt.FallbackModel }
+        var plan = new[] { _opt.Model, _opt.FallbackModel, _opt.Model }
             .Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
         Exception? last = null;
         for (var i = 0; i < plan.Count; i++)
