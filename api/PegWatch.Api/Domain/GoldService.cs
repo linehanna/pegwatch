@@ -101,6 +101,21 @@ public sealed class GoldService(TimeProvider clock)
         .Select(ToPrediction)
         .ToList();
 
+    /// <summary>Hourly risk rows for one asset (complete hours only), oldest first.</summary>
+    public async Task<IReadOnlyList<RiskDto>> RiskHistoryAsync(IGoldStore store, string assetId, int hours, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return (await store.QueryAsync("""
+            SELECT asset_id, ts_hour, avg_peg_dev_bps, max_abs_peg_dev_bps, risk_score, risk_level
+            FROM {gold}.fct_risk_hourly
+            WHERE asset_id = @asset_id AND ts_hour >= @since AND ts_hour < @hour_start
+            ORDER BY ts_hour
+            """, [new("asset_id", assetId, ParamType.String), new("since", HoursAgo(hours), ParamType.Timestamp),
+                  new("hour_start", new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero), ParamType.Timestamp)], ct))
+            .Select(ToRisk)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<FreshnessDto>> FreshnessAsync(IGoldStore store, CancellationToken ct) =>
         (await store.QueryAsync("""
             SELECT data, newest, age_minutes, is_stale

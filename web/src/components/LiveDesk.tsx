@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { fmtBps, fmtHour, statusLabel } from "../format";
 import { recordCompare } from "../learn/progress";
+import { AssistantPanel, DecisionHistory } from "./Assistant";
 import type { Backend, CompareResult, Signal } from "../types";
 
 const REFRESH_MS = 60_000;
@@ -11,6 +12,7 @@ export function LiveDesk({ backend }: { backend: Backend }) {
   const [meta, setMeta] = useState<{ backend: string | null; ms: number | null; at: Date } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [explaining, setExplaining] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,9 +54,11 @@ export function LiveDesk({ backend }: { backend: Backend }) {
 
       {signals && (
         <div className="grid cards">
-          {signals.map((s) => <SignalCard key={s.assetId} s={s} />)}
+          {signals.map((s) => <SignalCard key={s.assetId} s={s} onExplain={() => setExplaining(s.assetId)} />)}
         </div>
       )}
+
+      {explaining && <AssistantPanel key={`${explaining}-${backend}`} assetId={explaining} backend={backend} onClose={() => setExplaining(null)} />}
 
       <div className="signals-legend">
         <span><span className="pill s-Depeg">Depeg</span> confirmed ≥ 50 bps</span>
@@ -63,12 +67,13 @@ export function LiveDesk({ backend }: { backend: Backend }) {
         <span><span className="pill s-Normal">Normal</span></span>
       </div>
 
+      <DecisionHistory />
       <ComparePanel />
     </>
   );
 }
 
-function SignalCard({ s }: { s: Signal }) {
+function SignalCard({ s, onExplain }: { s: Signal; onExplain: () => void }) {
   const ratio = s.depegScore !== null && s.threshold ? Math.max(0, s.depegScore) / (s.threshold * 2) : 0;
   return (
     <div className={`panel card b-${s.status}`}>
@@ -95,6 +100,7 @@ function SignalCard({ s }: { s: Signal }) {
         <dt>Index (build-up)</dt><dd>{s.indexWarning ? "warning" : "quiet"}</dd>
         <dt>Data up to</dt><dd>{fmtHour(s.predictionTs)}</dd>
       </dl>
+      <button className="btn ai-btn" onClick={onExplain}>✦ Explain with AI</button>
     </div>
   );
 }

@@ -19,6 +19,8 @@
   one shared schema contract, and the gold tables come out **identical**.
 - A **.NET 10 Decision API** answers every question from BigQuery *or* Databricks (`?backend=gcp|databricks`) and can
   ask both at once to prove they agree.
+- An **AI alert assistant** (Gemini, free tier) that explains an alert from PegWatch's own facts and recommends one of
+  four actions; **a human approves or rejects**, and every decision is written to an audit log.
 - A **React** front end: a live risk desk, a stablecoin market feed with live Coinbase ticks, a **scenario game**
   (replay SVB 2023, Terra 2022, FTX 2022 and a weekend PegWatch recorded itself) and short lessons with quizzes.
 - Payment monitoring on synthetic cross-border payments: **45/45** MiCA breaches caught with no false hits, and
@@ -100,6 +102,22 @@ AUC **0.995**, identical on both platforms. A simple **rule** (confirmed deviati
 and the index catches fast *build-ups*; the API combines them into one status. Honest caveat: 2023 was looked at while
 choosing the design, so the clean test is forward, on live data. Full story: [`shared/ml/depeg_model.md`](shared/ml/depeg_model.md).
 
+## Responsible AI: the alert assistant
+
+"✦ Explain with AI" on each live signal sends **only facts PegWatch computed** (the signal, 24 hours of deviation and
+stress index, alerts, MiCA status, the bank's risk limit and known data caveats such as the weekend EUR rate) to Gemini,
+which must answer in a fixed JSON schema.
+
+| Rule | How it is enforced |
+|---|---|
+| It recommends, a human decides | The API has no trading action; approve/reject is a separate call by the risk officer |
+| No invented numbers | System prompt + the exact facts are shown next to every answer |
+| Only allowed actions | Recommendation must be `monitor`, `hold`, `reduce` or `exit`; anything else is rejected (tested) |
+| Honest when it can't answer | If the model is unavailable, a clearly labelled rule-based explanation is shown instead |
+| Audit trail | Every decision → structured log line in Cloud Logging (decision id, explanation id, asset, action, note) |
+| No sensitive data to a free model | Only public market data and the fictional bank's policy are sent |
+| Quota protection | Answers cached per asset and data hour; 5 explanations a minute per visitor |
+
 ## Engineering practices
 
 - **CI on every push** (GitHub Actions): xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the
@@ -137,7 +155,6 @@ Setup per platform: [`platforms/gcp/infra/README.md`](platforms/gcp/infra/README
 
 ## Not built (yet)
 
-- An AI assistant that explains alerts (the API's `explanation` field is rule-based today).
 - The live WebSocket collector on the free e2-micro VM: the VM exists, but prices are collected hourly; live ticks go straight to the browser.
 - Accounts: learning progress is stored in the browser.
 - A fixed EUR/USD reference with weekend flags in the pipeline (see finding 4).

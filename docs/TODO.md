@@ -3,9 +3,9 @@
 Application deadline: **SEB Tech Trainee Programme, 10 January 2027, 23:59 CET**.
 
 ## Next session (agreed order)
-1. [ ] **GitHub Actions CI**: .NET tests, web build + Vitest on every push; badge in the README (< 1 h).
+1. [x] **GitHub Actions CI**: .NET tests, web build + Vitest on every push; badge in the README (< 1 h).
 2. [ ] **CV + cover letter** for the SEB ad (bring the current CV as Word/PDF or text).
-3. [ ] If time allows: **AI assistant for alerts**: explains an alert from the real data and proposes an action;
+3. [x] **AI assistant for alerts** (built 7 Dec): explains an alert from the real data and proposes an action;
        the risk officer approves or rejects; every decision logged (human in the loop, never acts on its own).
 
 ## Before the application
@@ -25,6 +25,5 @@ Application deadline: **SEB Tech Trainee Programme, 10 January 2027, 23:59 CET**
 - [ ] `.gitattributes` is in place; re-normalise line endings once (`git add --renormalize .`) if the LF/CRLF warnings return.
 
 ## Later / nice to have
-- [ ] AI assistant that explains alerts (recommends only, never acts; logs every decision).
 - [ ] Live WebSocket collector on the free e2-micro VM.
 - [ ] ML anomaly model for the 4 missed large payments.

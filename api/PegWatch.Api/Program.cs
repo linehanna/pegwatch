@@ -8,6 +8,13 @@ using PegWatch.Api.Domain;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// On Cloud Run, JSON log lines become structured entries in Cloud Logging (the assistant's audit trail)
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o => { o.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ"; o.UseUtcTimestamp = true; });
+}
+
 builder.Services.Configure<BigQueryOptions>(builder.Configuration.GetSection("BigQuery"));
 builder.Services.Configure<DatabricksOptions>(builder.Configuration.GetSection("Databricks"));
 builder.Services.AddHttpClient(DatabricksGoldStore.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(120));
@@ -28,6 +35,13 @@ builder.Services.AddHttpClient(MarketService.HttpClientName, c =>
 });
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<MarketService>();
+builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection("Assistant"));
+builder.Services.AddHttpClient(AssistantService.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(90); // per-attempt limits (20 s) live in AssistantService
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("PegWatch/0.6 (+https://github.com/linehanna/pegwatch)");
+});
+builder.Services.AddSingleton<AssistantService>();
 
 builder.Services.AddProblemDetails();
 
@@ -45,11 +59,15 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("per-ip", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // The AI assistant uses a free-tier quota per project: a much tighter limit per visitor
+    o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
-    .AllowAnyHeader().WithMethods("GET")
+    .AllowAnyHeader().WithMethods("GET", "POST")
     .WithExposedHeaders("X-PegWatch-Backend", "X-Query-Ms")));
 
 var app = builder.Build();
@@ -77,6 +95,7 @@ api.MapGet("/", () => Results.Ok(new
         "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
         "/api/scenarios", "/api/scenarios/{id}", "/api/market/stablecoins",
+        "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -112,6 +131,23 @@ api.MapGet("/signals", (HttpContext ctx, GoldService gold, string? backend, Canc
 // Live stablecoin market table (CoinGecko, cached; EUR peg via the platform's Riksbank FX)
 api.MapGet("/market/stablecoins", (HttpContext ctx, MarketService market, string? backend, CancellationToken ct) =>
     Run(ctx, backend, async s => Results.Ok(await market.StablecoinsAsync(s, ct))));
+
+// AI alert assistant: explains and recommends, a human decides, every decision is audit-logged
+api.MapPost("/assistant/explain/{assetId}", (HttpContext ctx, AssistantService assistant, string assetId, string? backend, CancellationToken ct) =>
+    !ValidId(assetId) ? Bad("Invalid asset id")
+        : Run(ctx, backend, async s => await assistant.ExplainAsync(s, assetId, ct) is { } a
+            ? Results.Ok(a)
+            : Results.Problem($"No recent signal for '{assetId}'", statusCode: 404)))
+   .RequireRateLimiting("assistant");
+
+api.MapPost("/assistant/decision", (HttpContext ctx, AssistantService assistant, DecisionRequest d) =>
+{
+    if (d.Decision is not ("approved" or "rejected")) return Results.Problem("Decision must be 'approved' or 'rejected'", statusCode: 400);
+    if (!Recommendations.All.Contains(d.Recommendation)) return Results.Problem("Unknown recommendation", statusCode: 400);
+    if (!ValidId(d.AssetId) || !Regex.IsMatch(d.ExplanationId ?? "", "^[a-f0-9]{12}$") || !backends.Contains(d.Backend))
+        return Results.Problem("Invalid request", statusCode: 400);
+    return Results.Ok(assistant.LogDecision(d, ctx.Connection.RemoteIpAddress?.ToString()));
+}).RequireRateLimiting("assistant");
 
 // Game scenarios: hour-by-hour replays of real depeg episodes, scored with the live stress-index parameters
 api.MapGet("/scenarios", () => Results.Ok(ScenarioCatalog.All));
@@ -176,6 +212,10 @@ async Task<IResult> Run(HttpContext ctx, string? backend, Func<IGoldStore, Task<
         ctx.Response.Headers["X-PegWatch-Backend"] = name;
         ctx.Response.Headers["X-Query-Ms"] = sw.ElapsedMilliseconds.ToString();
         return result;
+    }
+    catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
+    {
+        return Results.StatusCode(499); // the visitor closed the request: not an error
     }
     catch (Exception e) when (e is not OperationCanceledException)
     {

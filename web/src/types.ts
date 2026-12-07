@@ -119,3 +119,34 @@ export interface PricePoint {
   pegDeviationBps: number | null;
   source: string;
 }
+
+export type Recommendation = "monitor" | "hold" | "reduce" | "exit";
+
+export interface Explanation {
+  summary: string;
+  whatHappened: string[];
+  likelyCause: string;
+  recommendation: Recommendation;
+  rationale: string;
+  confidence: "low" | "medium" | "high";
+  caveats: string[];
+}
+
+export interface AssistantAnswer {
+  id: string;
+  assetId: string;
+  backend: Backend;
+  generatedBy: "gemini" | "rules";
+  model: string;
+  ms: number;
+  createdAt: string;
+  explanation: Explanation;
+  facts: Record<string, unknown>;
+}
+
+export interface DecisionLogged {
+  decisionId: string;
+  loggedAt: string;
+  decision: "approved" | "rejected";
+  recommendation: Recommendation;
+}

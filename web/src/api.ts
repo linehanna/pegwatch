@@ -1,10 +1,10 @@
-import type { Alert, Asset, Backend, CompareResult, MarketSnapshot, PricePoint, Scenario, ScenarioInfo, Signal, Timed } from "./types";
+import type { Alert, Asset, AssistantAnswer, DecisionLogged, Recommendation, Backend, CompareResult, MarketSnapshot, PricePoint, Scenario, ScenarioInfo, Signal, Timed } from "./types";
 
-async function get<T>(path: string): Promise<Timed<T>> {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
+async function get<T>(path: string, init?: RequestInit): Promise<Timed<T>> {
+  const res = await fetch(path, { ...init, headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
   if (!res.ok) {
     // The API returns RFC 7807 problem details; show the detail if there is one
-    let detail = `${res.status} ${res.statusText}`;
+    let detail = res.status === 429 ? "Too many requests: please wait a minute and try again." : `${res.status} ${res.statusText}`;
     try {
       const problem = await res.json();
       if (problem?.detail) detail = problem.detail;
@@ -28,6 +28,13 @@ export const api = {
   alerts: (backend: Backend, hours: number) => get<Alert[]>(`/api/alerts?hours=${hours}&backend=${backend}`),
   prices: (backend: Backend, assetId: string, hours: number) =>
     get<PricePoint[]>(`/api/prices/${encodeURIComponent(assetId)}?hours=${hours}&backend=${backend}`),
+  explain: (assetId: string, backend: Backend) =>
+    get<AssistantAnswer>(`/api/assistant/explain/${encodeURIComponent(assetId)}?backend=${backend}`, { method: "POST" }),
+  decide: (a: AssistantAnswer, decision: "approved" | "rejected", recommendation: Recommendation, note: string) =>
+    get<DecisionLogged>("/api/assistant/decision", {
+      method: "POST",
+      body: JSON.stringify({ explanationId: a.id, assetId: a.assetId, backend: a.backend, recommendation, decision, note: note || null }),
+    }),
   market: (backend: Backend) => get<MarketSnapshot>(`/api/market/stablecoins?backend=${backend}`),
   scenarios: () => get<ScenarioInfo[]>("/api/scenarios"),
   scenario: (id: string, backend: Backend) =>

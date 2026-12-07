@@ -53,10 +53,21 @@ resource "google_secret_manager_secret" "databricks_token" {
   }
 }
 
+# Gemini API key (Google AI Studio, free tier) for the alert assistant. Value added with gcloud, never in code.
+resource "google_secret_manager_secret" "gemini_api_key" {
+  secret_id = "gemini-api-key"
+  labels    = local.labels
+
+  replication {
+    auto {}
+  }
+}
+
 resource "google_secret_manager_secret_iam_member" "app_reads_secrets" {
   for_each = {
     coingecko  = google_secret_manager_secret.api_keys["coingecko-api-key"].id
     databricks = google_secret_manager_secret.databricks_token.id
+    gemini     = google_secret_manager_secret.gemini_api_key.id
   }
   secret_id = each.value
   role      = "roles/secretmanager.secretAccessor"
@@ -120,6 +131,15 @@ resource "google_cloud_run_v2_service" "app" {
         value_source {
           secret_key_ref {
             secret  = google_secret_manager_secret.databricks_token.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "Assistant__ApiKey"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.gemini_api_key.secret_id
             version = "latest"
           }
         }

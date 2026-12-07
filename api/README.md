@@ -49,6 +49,8 @@ fast **build-ups** (see `shared/ml/depeg_model.md`, the SVB and EURC-weekend cas
 | GET | `/api/depeg/latest` | Latest stress-index score per stablecoin |
 | GET | `/api/depeg/{assetId}?hours=48` | Score history |
 | GET | `/api/market/stablecoins` | Top ~30 stablecoins from CoinGecko (cached 5 min, key server-side) with peg deviation; EUR peg via Riksbank FX from the gold layer |
+| POST | `/api/assistant/explain/{assetId}` | AI alert assistant: facts → Gemini (JSON schema) → validated explanation + recommendation; rule-based fallback |
+| POST | `/api/assistant/decision` | Human approve/reject → audit log (structured JSON in Cloud Logging) |
 | GET | `/api/scenarios` | Game scenarios (SVB 2023, Terra 2022, FTX 2022, EURC weekend 2026) |
 | GET | `/api/scenarios/{id}` | Hourly replay: deviation + stress score, same parameters as live scoring |
 
@@ -68,6 +70,7 @@ cd api\PegWatch.Api
 dotnet user-secrets set "Databricks:WarehouseId" "<warehouse id>"
 dotnet user-secrets set "Databricks:Token" "<personal access token>"
 dotnet user-secrets set "CoinGecko:ApiKey" "<CoinGecko demo key>"   # optional: keyless works, with lower limits
+dotnet user-secrets set "Assistant:ApiKey" "<Gemini API key>"        # optional: without it the assistant is rule-based
 
 # 3. Run and test
 dotnet run                      # http://localhost:5080
