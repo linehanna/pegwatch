@@ -95,6 +95,8 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
             <p style={{ margin: "8px 0 0" }}>{e.rationale}</p>
           </div>
 
+          <FactCheck g={answer.grounding} />
+
           {e.caveats.length > 0 && (
             <ul className="assist-caveats small">{e.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul>
           )}
@@ -132,6 +134,23 @@ export function AssistantPanel({ assetId, backend, onClose }: { assetId: string;
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Server-side fact-check: every figure the assistant wrote, looked up in the facts it was given. */
+function FactCheck({ g }: { g: AssistantAnswer["grounding"] | undefined }) {
+  if (!g || g.checked === 0) return null;
+  if (g.notFound.length === 0)
+    return (
+      <div className="factcheck ok small" title="Each figure in the answer is a rounding of a number in the facts below">
+        ✓ Fact-check: all {g.checked} figures found in the facts
+      </div>
+    );
+  return (
+    <div className="factcheck warn small" role="alert">
+      ⚠ Fact-check: {g.notFound.length} of {g.checked} figures not found in the facts: <b className="num">{g.notFound.join(", ")}</b>.
+      They may be invented or worked out by the model. Check them before deciding.
     </div>
   );
 }

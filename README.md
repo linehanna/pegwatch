@@ -111,10 +111,10 @@ which must answer in a fixed JSON schema.
 | Rule | How it is enforced |
 |---|---|
 | It recommends, a human decides | The API has no trading action; approve/reject is a separate call by the risk officer |
-| No invented numbers | System prompt + the exact facts are shown next to every answer |
+| No invented numbers | Every figure in the answer is **fact-checked** against the facts in code (`Grounding.cs`): a figure that is not a rounding of a fact is shown to the officer in a warning and confidence drops to *low*. Costs and headroom are pre-computed, so the model never does arithmetic. Eval set incl. the real 7 Dec EURC answer: `GroundingTests.cs` |
 | Only allowed actions | Recommendation must be `monitor`, `hold`, `reduce` or `exit`; anything else is rejected (tested) |
-| Honest when it can't answer | If the model is unavailable, a clearly labelled rule-based explanation is shown instead |
-| Audit trail | Every decision → structured log line in Cloud Logging (decision id, explanation id, asset, action, note) |
+| Honest when it can't answer | Flash-Lite → retry → Flash, 10 s per attempt; then a clearly labelled rule-based explanation |
+| Audit trail | Every explanation (model, recommendation, confidence, figures checked / not found, latency) and every decision → structured log line in Cloud Logging, linked by explanation id |
 | No sensitive data to a free model | Only public market data and the fictional bank's policy are sent |
 | Quota protection | Answers cached per asset and data hour; 5 explanations a minute per visitor |
 

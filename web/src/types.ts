@@ -142,6 +142,8 @@ export interface AssistantAnswer {
   createdAt: string;
   explanation: Explanation;
   facts: Record<string, unknown>;
+  /** Every figure in the answer, checked against the facts on the server */
+  grounding: { checked: number; notFound: string[] };
 }
 
 export interface DecisionLogged {

@@ -13,6 +13,8 @@ namespace PegWatch.Api.Domain;
 //   2. It only sees facts PegWatch computed, and the facts are shown next to the answer.
 //   3. Its recommendation must be one of a fixed set; anything else is rejected.
 //   4. If the model is unavailable, a clearly labelled rule-based explanation is returned instead.
+//   4b. Every figure in the answer is fact-checked against the facts (Grounding.cs); a figure that is not
+//      found is shown to the officer, and the answer's confidence drops to low.
 //   5. Every explanation served and every human decision is written to the audit log
 //      (Cloud Logging on Cloud Run), linked by the explanation id.
 // Only public market data and fictional bank data are sent: Gemini's free tier may use prompts
@@ -49,7 +51,7 @@ public sealed record Explanation(
 
 public sealed record AssistantAnswer(
     string Id, string AssetId, string Backend, string GeneratedBy, string Model, long Ms,
-    DateTimeOffset CreatedAt, Explanation Explanation, JsonObject Facts);
+    DateTimeOffset CreatedAt, Explanation Explanation, JsonObject Facts, GroundingReport Grounding);
 
 public sealed record DecisionRequest(string ExplanationId, string AssetId, string Backend, string Recommendation,
                                      string Decision, string? Note);
@@ -100,8 +102,16 @@ public sealed class AssistantService(
             (by, model) = ("rules", "rule-based fallback");
         }
 
+        var grounding = Grounding.Check(explanation, facts);
+        if (!grounding.AllFound)
+        {
+            log.LogWarning("Fact-check: {Count} figure(s) in the {Model} answer for {Asset} not found in the facts: {Figures}",
+                grounding.NotFound.Count, model, assetId, string.Join(", ", grounding.NotFound));
+            explanation = FlagUngrounded(explanation, grounding);
+        }
+
         var answer = new AssistantAnswer(Guid.NewGuid().ToString("N")[..12], assetId, store.Name, by, model,
-            sw.ElapsedMilliseconds, clock.GetUtcNow(), explanation, facts);
+            sw.ElapsedMilliseconds, clock.GetUtcNow(), explanation, facts, grounding);
         // Only cache real model answers: a fallback should be retried soon
         if (by == "gemini") cache.Set(key, answer, TimeSpan.FromMinutes(_opt.CacheMinutes));
         LogExplanation(answer, cached: false);
@@ -112,9 +122,18 @@ public sealed class AssistantService(
     private void LogExplanation(AssistantAnswer a, bool cached) =>
         log.LogInformation(
             "AUDIT assistant_explanation {ExplanationId} asset={AssetId} backend={Backend} by={GeneratedBy} " +
-            "model={Model} recommendation={Recommendation} confidence={Confidence} ms={Ms} cached={Cached}",
+            "model={Model} recommendation={Recommendation} confidence={Confidence} " +
+            "figures_checked={Checked} figures_not_found={NotFound} ms={Ms} cached={Cached}",
             a.Id, a.AssetId, a.Backend, a.GeneratedBy, a.Model, a.Explanation.Recommendation,
-            a.Explanation.Confidence, cached ? 0 : a.Ms, cached);
+            a.Explanation.Confidence, a.Grounding.Checked, a.Grounding.NotFound.Count, cached ? 0 : a.Ms, cached);
+
+    /// <summary>An answer with unverifiable figures is never silently passed on: it is flagged and downgraded.</summary>
+    internal static Explanation FlagUngrounded(Explanation e, GroundingReport g) => e with
+    {
+        Confidence = "low",
+        Caveats = [$"Fact-check: {g.NotFound.Count} of {g.Checked} figures are not in the facts " +
+                   $"({string.Join(", ", g.NotFound)}). Check them before acting; confidence lowered to low.", .. e.Caveats],
+    };
 
     /// <summary>Human decision → audit log. On Cloud Run, JSON logs land in Cloud Logging (append-only for the app).</summary>
     public DecisionLogged LogDecision(DecisionRequest d, string? clientIp)
@@ -190,6 +209,8 @@ public sealed class AssistantService(
                 ["depegRuleAlerts48h"] = alerts.Count,
                 ["maxConfirmedDeviation48hBps"] = alerts.Count == 0 ? null : Math.Round(alerts.Max(a => a.MetricValue ?? 0), 1),
             },
+            // Worked out here, so the model never has to do arithmetic (and every figure it quotes can be checked)
+            ["decisionFigures"] = DecisionFigures(s.CurrentDevBps),
             ["bankPolicy"] = new JsonObject
             {
                 ["treasury"] = "10 million coins (fictional bank)",
@@ -204,6 +225,21 @@ public sealed class AssistantService(
         };
     }
 
+    /// <summary>The bank-policy arithmetic for exiting now, so the model can quote it instead of computing it.</summary>
+    internal static JsonObject DecisionFigures(double? devBps)
+    {
+        if (devBps is not { } dev) return new JsonObject { ["note"] = "no deviation measured in the last complete hour" };
+        var underWater = Math.Max(0, -dev);
+        var cost = 5 + 0.1 * Math.Abs(dev);
+        return new JsonObject
+        {
+            ["underWaterBps"] = Math.Round(underWater, 1),
+            ["headroomToRiskLimitBps"] = Math.Round(100 - underWater, 1),
+            ["tradingCostToExitNowBps"] = Math.Round(cost, 1),
+            ["totalCostIfExitNowBps"] = Math.Round(underWater + cost, 1),
+        };
+    }
+
     // -----------------------------------------------------------------------
     // Gemini (Google AI Studio, generateContent with a JSON response schema)
     // -----------------------------------------------------------------------
@@ -214,7 +250,8 @@ public sealed class AssistantService(
         Rules:
         - Use ONLY the facts in the user message. Never invent prices, events, news or numbers. If the facts do not
           show the cause, say the cause is uncertain and list the possibilities the facts support.
-        - Quote numbers exactly as given (bps = basis points, 0.01%).
+        - Quote numbers exactly as given (bps = basis points, 0.01%). Do not calculate new figures: the costs and
+          headroom you need are in decisionFigures. Every figure you write is checked against the facts.
         - Recommend exactly one of: monitor, hold, reduce, exit. Judge against the bank's risk limit and trading cost:
           exits are cheap early and expensive in a crash; never recommend trading on a known data artefact without saying so.
         - Consider the known data caveats and the day of the week.

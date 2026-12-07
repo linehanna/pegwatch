@@ -303,3 +303,8 @@ table.market th.sortable { cursor: pointer; color: var(--text); }
 .note { width: 100%; min-height: 60px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
 .btn.small { padding: 5px 10px; font-size: 0.82rem; }
 select.btn { padding: 7px 10px; }
+
+/* Assistant fact-check badge */
+.factcheck { margin-top: 10px; padding: 6px 10px; border-radius: 8px; border: 1px solid; }
+.factcheck.ok { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+.factcheck.warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.1); }
