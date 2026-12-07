@@ -42,6 +42,7 @@ builder.Services.AddHttpClient(AssistantService.HttpClientName, c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("PegWatch/0.6 (+https://github.com/linehanna/pegwatch)");
 });
 builder.Services.AddSingleton<AssistantService>();
+builder.Services.AddSingleton<OpsService>();
 
 builder.Services.AddProblemDetails();
 
@@ -95,7 +96,7 @@ api.MapGet("/", () => Results.Ok(new
         "/api/signals", "/api/compare/signals", "/api/health", "/api/assets", "/api/prices/{assetId}?hours=24",
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
         "/api/scenarios", "/api/scenarios/{id}", "/api/market/stablecoins",
-        "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision",
+        "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision", "/api/ops",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -189,6 +190,9 @@ api.MapGet("/compare/signals", async (IServiceProvider sp, GoldService gold, Can
         runs,
     });
 });
+
+// Ops: assistant metrics (7 days, from the audit log in BigQuery) and freshness + query time of both platforms
+api.MapGet("/ops", async (OpsService ops, CancellationToken ct) => Results.Ok(await ops.ReportAsync(ct)));
 
 // Unknown /api paths are real 404s; every other unknown path is a page of the React app
 app.MapFallback("/api/{**rest}", () => Results.Problem("Unknown API endpoint", statusCode: 404));

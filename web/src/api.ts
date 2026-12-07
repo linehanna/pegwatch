@@ -1,4 +1,4 @@
-import type { Alert, Asset, AssistantAnswer, DecisionLogged, Recommendation, Backend, CompareResult, MarketSnapshot, PricePoint, Scenario, ScenarioInfo, Signal, Timed } from "./types";
+import type { Alert, Asset, AssistantAnswer, DecisionLogged, Recommendation, Backend, CompareResult, MarketSnapshot, OpsReport, PricePoint, Scenario, ScenarioInfo, Signal, Timed } from "./types";
 
 async function get<T>(path: string, init?: RequestInit): Promise<Timed<T>> {
   const res = await fetch(path, { ...init, headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
@@ -35,6 +35,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ explanationId: a.id, assetId: a.assetId, backend: a.backend, recommendation, decision, note: note || null }),
     }),
+  ops: () => get<OpsReport>("/api/ops"),
   market: (backend: Backend) => get<MarketSnapshot>(`/api/market/stablecoins?backend=${backend}`),
   scenarios: () => get<ScenarioInfo[]>("/api/scenarios"),
   scenario: (id: string, backend: Backend) =>

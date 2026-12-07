@@ -308,3 +308,11 @@ select.btn { padding: 7px 10px; }
 .factcheck { margin-top: 10px; padding: 6px 10px; border-radius: 8px; border: 1px solid; }
 .factcheck.ok { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
 .factcheck.warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.1); }
+
+/* Ops page */
+.section-title { font-size: 1.05rem; margin: 8px 0 12px; display: flex; align-items: center; gap: 10px; }
+.ops-kpis { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ops-platforms { grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
+.ops-platforms table.market td, .ops-platforms table.market th { padding: 9px 8px; }
+.warn-text { color: var(--warn); font-weight: 600; }
+.kpi .kpi-foot.warn-text { color: var(--warn); }

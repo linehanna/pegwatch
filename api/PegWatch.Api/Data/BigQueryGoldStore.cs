@@ -22,7 +22,8 @@ public sealed class BigQueryGoldStore(IOptions<BigQueryOptions> options) : IGold
 
     public async Task<IReadOnlyList<Row>> QueryAsync(string sql, IReadOnlyList<QueryParam> parameters, CancellationToken ct)
     {
-        var text = sql.Replace("{gold}", $"{_projectId}.pegwatch_gold").Replace("{silver}", $"{_projectId}.pegwatch_silver");
+        var text = sql.Replace("{gold}", $"{_projectId}.pegwatch_gold").Replace("{silver}", $"{_projectId}.pegwatch_silver")
+            .Replace("{ops}", $"{_projectId}.pegwatch_ops"); // Cloud Logging sink (GCP only)
         var bqParams = parameters.Select(p => new BigQueryParameter(p.Name, p.Type switch
         {
             ParamType.Timestamp => BigQueryDbType.Timestamp,

@@ -6,17 +6,19 @@ import { Scenarios } from "./components/Scenarios";
 import { LESSONS } from "./learn/lessons";
 import { levelOf, useProgress } from "./learn/progress";
 import { Learn, LessonPage } from "./pages/Learn";
+import { Ops } from "./pages/Ops";
 import { Overview } from "./pages/Overview";
 import { Icon } from "./ui/Icon";
 import type { Backend } from "./types";
 
-type Page = "overview" | "desk" | "feed" | "learn" | "lesson" | "scenarios" | "about";
+type Page = "overview" | "desk" | "feed" | "ops" | "learn" | "lesson" | "scenarios" | "about";
 
 const NAV: { section: string; items: { id: Page; label: string; icon: string }[] }[] = [
   { section: "Risk desk", items: [
     { id: "overview", label: "Overview", icon: "overview" },
     { id: "desk", label: "Live signals", icon: "desk" },
     { id: "feed", label: "Market feed", icon: "feed" },
+    { id: "ops", label: "Ops", icon: "ops" },
   ] },
   { section: "Learning", items: [
     { id: "learn", label: "Learn", icon: "learn" },
@@ -26,7 +28,7 @@ const NAV: { section: string; items: { id: Page; label: string; icon: string }[]
 ];
 
 const TITLES: Record<Page, string> = {
-  overview: "Overview", desk: "Live signals", feed: "Market feed", learn: "Learn",
+  overview: "Overview", desk: "Live signals", feed: "Market feed", ops: "Ops", learn: "Learn",
   lesson: "Learn", scenarios: "Scenarios", about: "How it works",
 };
 
@@ -97,6 +99,7 @@ export function App() {
           {page === "overview" && <Overview backend={backend} go={go} />}
           {page === "desk" && <LiveDesk backend={backend} />}
           {page === "feed" && <MarketFeed backend={backend} />}
+          {page === "ops" && <Ops />}
           {page === "learn" && <Learn go={go} />}
           {page === "lesson" && arg && <LessonPage id={arg} backend={backend} go={go} />}
           {page === "scenarios" && <Scenarios key={arg ?? "list"} backend={backend} initial={arg} />}

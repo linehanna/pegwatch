@@ -117,6 +117,7 @@ which must answer in a fixed JSON schema.
 | Audit trail | Every explanation (model, recommendation, confidence, figures checked / not found, latency) and every decision → structured log line in Cloud Logging, linked by explanation id |
 | No sensitive data to a free model | Only public market data and the fictional bank's policy are sent |
 | Quota protection | Answers cached per asset and data hour; 5 explanations a minute per visitor |
+| Monitored in production | **Ops page**: a Cloud Logging sink copies every AUDIT line into BigQuery (`pegwatch_ops`); one SQL query gives answer time (p50/p95), fallback rate, fact-check pass rate and human approval rate over 7 days, next to data freshness and query time of both platforms |
 
 ## Engineering practices
 

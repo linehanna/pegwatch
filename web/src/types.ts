@@ -152,3 +152,32 @@ export interface DecisionLogged {
   decision: "approved" | "rejected";
   recommendation: Recommendation;
 }
+
+// --- Ops page (/api/ops) ---
+export type OpsStatus = "ok" | "warn" | "bad" | "none";
+
+export interface AiDay { day: string; explanations: number; fallbacks: number; flagged: number; decisions: number }
+
+export interface AiStats {
+  explanations: number;
+  cached: number;
+  fallbacks: number;
+  checked: number;
+  flagged: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  decisions: number;
+  approved: number;
+  lastEvent: string | null;
+  days: AiDay[];
+  fallbackRate: number | null;
+  factCheckPassRate: number | null;
+  approvalRate: number | null;
+  status: OpsStatus;
+}
+
+export interface Freshness { data: string; newest: string | null; ageMinutes: number | null; isStale: boolean }
+
+export interface PlatformHealth { backend: Backend; status: OpsStatus; queryMs: number; stale: number; freshness: Freshness[]; error: string | null }
+
+export interface OpsReport { generatedAt: string; ai: AiStats | null; aiNote: string | null; platforms: PlatformHealth[] }
