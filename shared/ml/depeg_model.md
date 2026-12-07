@@ -187,3 +187,10 @@ EUR/USD reference drifting away from the closed FX market, not EURC itself. Not 
 fixing, and a real EURC move would also show here); the Monday re-open test still decides it.
 **Design lesson:** a EUR stablecoin's peg is only as good as the EUR/USD you divide by. The live EURC signal should
 use one explicit, documented reference rate (and flag weekends) instead of the data vendor's implicit one.
+
+### Monday 7 Dec 2026: back to normal
+EURC at 08:00 UTC: **-7.2 bps, stress index 1.17 (Normal)**, the usual weekday level. The index warnings stopped on Sunday
+around 19:00 UTC and did not return once FX markets reopened (Sunday evening UTC). Together with the Sunday cross-check
+against the Riksbank rate (-0.9 bps), this supports the conclusion that the weekend "depeg" came from the vendor's weekend EUR
+reference, not from EURC. Not proof of mechanism, but two independent measurements agree. The rule and the index did what
+they were built to do; the input was wrong. Next step: an explicit EUR/USD reference with weekend flags in the pipeline.

@@ -17,7 +17,7 @@ Application deadline: **SEB Tech Trainee Programme, 10 January 2027, 23:59 CET**
 - [ ] **CV** tailored to the ad (in English) + **cover letter**. Needs the current CV.
 
 ## Follow-ups
-- [ ] **Mon 7 Dec, after 09:00:** check EURC on the Live desk after FX markets reopen. If the -46 bps disappears, the weekend
+- [x] **Mon 7 Dec, after 09:00:** check EURC (back to -7.2 bps, Normal; documented) on the Live desk after FX markets reopen. If the -46 bps disappears, the weekend
       "depeg" was the vendor's EUR reference rate → update finding 4 in the README and `shared/ml/depeg_model.md`.
 - [ ] Pipeline: one explicit EUR/USD reference with weekend flags for EUR coins (instead of CoinGecko's implicit rate).
 - [ ] **Databricks token expires ~5 Mar 2027** (90 days): renew in Databricks → update `dotnet user-secrets` and

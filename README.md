@@ -1,5 +1,7 @@
 # PegWatch
 
+[![CI](https://github.com/linehanna/pegwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/linehanna/pegwatch/actions/workflows/ci.yml)
+
 **Keeping watch over the peg.** A stablecoin risk desk built twice, on **Google Cloud** and on **Databricks**, with a
 .NET Decision API that can ask either platform, an early-warning model, and a learning game on real depegs.
 
@@ -34,7 +36,8 @@
    positive hours. A transparent, bank-style **stress index** beat both and gives identical results on both platforms.
 4. **A "depeg" that was really a data problem.** On the weekend of 5–6 Dec 2026 EURC looked 40–50 bps off its peg.
    Measured a second way (its USD price against the Riksbank's official EUR/USD) it was **−0.9 bps**: the drift came
-   from the data vendor's weekend EUR rate. Lesson: a euro coin's peg is only as good as the rate you divide by.
+   from the data vendor's weekend EUR rate, and on Monday morning, with FX markets open again, EURC was back at −7 bps.
+   Lesson: a euro coin's peg is only as good as the rate you divide by.
 5. **Platform differences are mostly operational.** Identical results, but BigQuery answered the API in about **0.5 s**
    against Databricks' **0.9–1.8 s warm and about 10 s from a cold warehouse**; the Databricks scheduler once silently skipped
    24 hours; BigQuery ML caps training at 49 iterations per run. Full write-up: [GCP vs Databricks](docs/platform-comparison.md); raw notes in the [comparison log](docs/comparison-log.md).
@@ -99,7 +102,8 @@ choosing the design, so the clean test is forward, on live data. Full story: [`s
 
 ## Engineering practices
 
-- **Tests:** xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the game engine.
+- **CI on every push** (GitHub Actions): xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the
+  game engine; a check that the generated DDL still matches the gold contract; `terraform validate`.
 - **Secrets** live only in Secret Manager / Databricks secret scopes / `dotnet user-secrets`, never in code or Terraform state.
 - **Least privilege:** the public app's service account can only *read* silver and gold.
 - **A public link that can't burn quotas:** 60 requests a minute per visitor, CoinGecko responses cached for 5 minutes, max 1 instance.
