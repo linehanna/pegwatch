@@ -223,20 +223,23 @@ public sealed class AssistantService(
 
     /// <summary>
     /// Free-tier models are often "experiencing high demand" (503), rate-limited (429) or simply slow.
-    /// Plan: main model → fallback model → (2 s pause) main model once more, each attempt capped at 20 s.
-    /// A 503 usually clears within seconds, so the quick model gets a second chance.
+    /// Plan: main model → (2 s pause) main model again → fallback model, each attempt capped at 10 s.
+    /// Measured on Cloud Run: Flash-Lite answers in ~2 s and its 503s clear within seconds, while the larger
+    /// Flash model often hangs past 20 s on the free tier. So the quick model gets the second chance, not Flash.
     /// A busy or slow model never blocks the visitor for long, and any other error fails at once.
     /// </summary>
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
+
     private async Task<(Explanation, string)> AskWithFallbackAsync(JsonObject facts, CancellationToken ct)
     {
-        var plan = new[] { _opt.Model, _opt.FallbackModel, _opt.Model }
+        var plan = new[] { _opt.Model, _opt.Model, _opt.FallbackModel }
             .Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
         Exception? last = null;
         for (var i = 0; i < plan.Count; i++)
         {
-            if (i == 2) await Task.Delay(TimeSpan.FromSeconds(2), ct); // short breather before the last try
+            if (i == 1) await Task.Delay(TimeSpan.FromSeconds(2), ct); // a 503 usually clears within seconds
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            attempt.CancelAfter(TimeSpan.FromSeconds(20));
+            attempt.CancelAfter(AttemptTimeout);
             try
             {
                 return (Validate(await AskGeminiAsync(plan[i], facts, attempt.Token)), plan[i]);
@@ -248,8 +251,8 @@ public sealed class AssistantService(
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                // Our own 20 s cap, not the visitor leaving: treat a slow model like a busy one
-                last = new TimeoutException($"Gemini {plan[i]} did not answer within 20 s");
+                // Our own per-attempt cap, not the visitor leaving: treat a slow model like a busy one
+                last = new TimeoutException($"Gemini {plan[i]} did not answer within {AttemptTimeout.TotalSeconds:0} s");
                 log.LogInformation("Gemini {Model} timed out, trying the next option", plan[i]);
             }
         }

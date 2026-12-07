@@ -28,5 +28,5 @@ cd platforms/gcp/infra && terraform apply
 terraform output app_url
 ```
 
-New version later: run step 2 again, then
-`gcloud run deploy pegwatch --image us-central1-docker.pkg.dev/pegwatch/pegwatch/app:latest --region us-central1`.
+New version later: run step 2 again. The build also deploys a new Cloud Run revision
+(the build account may deploy only this service: see `build_deploys_app` in `app.tf`).

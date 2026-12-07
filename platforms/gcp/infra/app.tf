@@ -179,3 +179,26 @@ resource "google_cloud_run_v2_service" "app" {
 output "app_url" {
   value = google_cloud_run_v2_service.app.uri
 }
+
+# ---------------------------------------------------------------------------
+# Cloud Build deploys new revisions itself (step 3 in cloudbuild.yaml).
+# The build account (created by hand before Terraform) may deploy THIS service only,
+# and may run it as pegwatch-app; it gets no project-wide Cloud Run rights.
+# ---------------------------------------------------------------------------
+locals {
+  build_sa = "serviceAccount:pegwatch-build@${var.project_id}.iam.gserviceaccount.com"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "build_deploys_app" {
+  project  = var.project_id
+  location = google_cloud_run_v2_service.app.location
+  name     = google_cloud_run_v2_service.app.name
+  role     = "roles/run.developer"
+  member   = local.build_sa
+}
+
+resource "google_service_account_iam_member" "build_acts_as_app" {
+  service_account_id = google_service_account.app.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = local.build_sa
+}

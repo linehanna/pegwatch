@@ -38,7 +38,7 @@ builder.Services.AddSingleton<MarketService>();
 builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection("Assistant"));
 builder.Services.AddHttpClient(AssistantService.HttpClientName, c =>
 {
-    c.Timeout = TimeSpan.FromSeconds(90); // per-attempt limits (20 s) live in AssistantService
+    c.Timeout = TimeSpan.FromSeconds(90); // per-attempt limits (10 s) live in AssistantService
     c.DefaultRequestHeaders.UserAgent.ParseAdd("PegWatch/0.6 (+https://github.com/linehanna/pegwatch)");
 });
 builder.Services.AddSingleton<AssistantService>();

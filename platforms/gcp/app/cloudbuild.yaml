@@ -1,4 +1,4 @@
-# Build and push the PegWatch app image (React + .NET API).
+# Build, push and deploy the PegWatch app (React + .NET API) to Cloud Run in one go.
 # Run from the REPO ROOT:
 #   gcloud builds submit . --config platforms/gcp/app/cloudbuild.yaml \
 #     --ignore-file=platforms/gcp/app/app.gcloudignore \
@@ -9,6 +9,12 @@ substitutions:
 steps:
   - name: gcr.io/cloud-builders/docker
     args: ["build", "-f", "platforms/gcp/app/Dockerfile", "-t", "${_IMAGE}", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["push", "${_IMAGE}"]
+  # New revision with the image just built. Env vars, secrets and scaling stay as Terraform set them.
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args: ["run", "deploy", "pegwatch", "--image", "${_IMAGE}", "--region", "us-central1", "--quiet"]
 
 images:
   - ${_IMAGE}
