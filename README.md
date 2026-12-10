@@ -87,7 +87,7 @@ flowchart LR
 | Silver / gold | BigQuery SQL, hourly scheduled query | Lakeflow declarative pipeline + SQL tasks |
 | Model | BigQuery ML (logistic regression tried, then rejected) + stress index in SQL | scikit-learn + MLflow registry, stress index in SQL |
 | Serving | Cloud Run (web + API in one container) | SQL Statement Execution API via a serverless SQL warehouse |
-| Infrastructure | Terraform | Databricks SDK setup notebooks |
+| Infrastructure | Terraform | Databricks Asset Bundle (`databricks.yml`) |
 
 **One contract, two platforms.** `shared/schema/gold_contract.yaml` generates the DDL for both, and the risk rules
 are specified once in `shared/schema/risk_rules.md`. The API's SQL is written once (`{gold}` placeholders, `@`
@@ -124,6 +124,9 @@ which must answer in a fixed JSON schema.
 
 - **CI on every push** (GitHub Actions): xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the
   game engine; a check that the generated DDL still matches the gold contract; `terraform validate`.
+- **CD for both platforms:** `gcloud builds submit` builds, pushes and deploys the app to Cloud Run; every Databricks job
+  and the Lakeflow pipeline are a **Databricks Asset Bundle** that GitHub Actions validates on pull requests and deploys on
+  push to `main`. The jobs that existed before were *bound* to the bundle, so nothing was duplicated or skipped.
 - **Secrets** live only in Secret Manager / Databricks secret scopes / `dotnet user-secrets`, never in code or Terraform state.
 - **Least privilege:** the public app's service account can only *read* silver and gold.
 - **A public link that can't burn quotas:** 60 requests a minute per visitor, CoinGecko responses cached for 5 minutes, max 1 instance.
@@ -137,7 +140,8 @@ which must answer in a fixed JSON schema.
 ```
 shared/                 Python source clients, synthetic data, gold contract, risk rules, model notes
 platforms/gcp/          Terraform, ingestion image, BigQuery SQL, BigQuery ML, Cloud Run app
-platforms/databricks/   setup notebooks, Lakeflow pipeline, SQL tasks, MLflow training
+platforms/databricks/   bundle resources (jobs, pipeline), Lakeflow pipeline, SQL tasks, MLflow training, setup (secrets, volume)
+databricks.yml          Databricks Asset Bundle: what GitHub Actions deploys
 api/                    .NET 10 Decision API + xUnit tests
 web/                    React 19 + TypeScript (Vite), no UI or chart libraries
 docs/                   comparison log, setup checklist, screenshots

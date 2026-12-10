@@ -1,0 +1,46 @@
+# Databricks CD: validate the bundle on every pull request, deploy it on push to main.
+# Needs one repository secret: DATABRICKS_TOKEN (a personal access token; the host is in databricks.yml).
+name: Databricks
+
+on:
+  push:
+    branches: [main]
+    paths: [databricks.yml, "platforms/databricks/**", "shared/**", .github/workflows/databricks.yml]
+  pull_request:
+    paths: [databricks.yml, "platforms/databricks/**", "shared/**", .github/workflows/databricks.yml]
+  workflow_dispatch:
+
+# Never two deployments at once
+concurrency:
+  group: databricks-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip without a token (forks)
+        if: env.DATABRICKS_TOKEN == ''
+        run: echo "::notice::DATABRICKS_TOKEN is not set; skipping the Databricks bundle." 
+
+      - uses: databricks/setup-cli@main
+        if: env.DATABRICKS_TOKEN != ''
+
+      - name: Validate
+        if: env.DATABRICKS_TOKEN != ''
+        run: databricks bundle validate -t prod
+
+      - name: Deploy
+        if: env.DATABRICKS_TOKEN != '' && github.event_name != 'pull_request'
+        run: databricks bundle deploy -t prod
+
+      - name: Summary
+        if: env.DATABRICKS_TOKEN != '' && github.event_name != 'pull_request'
+        run: databricks bundle summary -t prod >> "$GITHUB_STEP_SUMMARY"

@@ -78,7 +78,7 @@ The most instructive part of the comparison. The same logistic regression with "
 
 - **GCP:** every resource is Terraform (buckets, datasets, external tables, jobs, schedules, scheduled query, service accounts, secrets, the Cloud Run service). Partial applies resumed safely.
 - GCP gotchas: Cloud Run pins the image, so a new build needs `gcloud run jobs update` or `gcloud run deploy`; the scheduled query **embeds the SQL text**, so every SQL change needs `terraform apply`; first deploys need a 3-step order (registry, image, service).
-- **Databricks:** jobs, pipeline and secrets are created by **SDK setup notebooks** from the Git folder: quick and repeatable, but imperative rather than declarative. Asset Bundles would be the next step.
+- **Databricks:** started with **SDK setup notebooks** run from a Git folder (quick, but imperative and pulled by hand). Now every job and the pipeline are a **Databricks Asset Bundle**, deployed by GitHub Actions; the existing jobs were bound to it with `databricks bundle deployment bind`. Terraform and bundles end up in the same place, declarative and reviewed in a pull request, but bundles also ship the code, which on GCP is a separate container build.
 
 ## 7. Free-tier limits hit
 

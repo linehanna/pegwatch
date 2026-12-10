@@ -1,0 +1,32 @@
+# Databricks Asset Bundle (now also called "Declarative Automation Bundles"): every Databricks job and the
+# Lakeflow pipeline as code, deployed from GitHub Actions on push to main (.github/workflows/databricks.yml).
+#
+# Before: the jobs were created by the setup notebooks with the Databricks SDK, from a Git folder that had to be
+# pulled by hand. Now: one `databricks bundle deploy` syncs the code and updates the jobs. The existing jobs were
+# bound to this bundle once (`databricks bundle deployment bind`), so no job was duplicated and no schedule skipped.
+bundle:
+  name: pegwatch
+
+include:
+  - platforms/databricks/resources/*.yml
+
+# Only what Databricks runs: its notebooks, the pipeline and the shared Python package
+sync:
+  exclude:
+    - api/**
+    - web/**
+    - docs/**
+    - data/**
+    - platforms/gcp/**
+    - .github/**
+    - .venv/**
+
+targets:
+  prod:
+    default: true
+    workspace:
+      host: https://dbc-de8a0411-c7d6.cloud.databricks.com
+    # Free Edition has one user and no service principal for CI, so the jobs run as that user.
+    # In a bank: run_as a service principal, deploy to /Workspace/Shared, and add a dev target with its own schemas.
+    run_as:
+      user_name: ${workspace.current_user.userName}

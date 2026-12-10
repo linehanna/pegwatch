@@ -1,0 +1,50 @@
+# Silver (Lakeflow pipeline) → gold → payments → live depeg scoring → risk alerts, every hour at :25.
+resources:
+  pipelines:
+    transform:
+      name: pegwatch-transform
+      catalog: workspace
+      schema: pegwatch_silver
+      serverless: true
+      continuous: false
+      libraries:
+        - file:
+            path: ../pipeline/transform_pipeline.py
+      configuration:
+        # The pipeline imports shared/pegwatch_shared/assets.py from the deployed bundle files
+        pegwatch.repo_root: ${workspace.file_path}
+        pegwatch.bronze_root: /Volumes/workspace/pegwatch_bronze/raw
+      tags: { project: pegwatch }
+
+  jobs:
+    transform_hourly:
+      name: pegwatch-transform-hourly
+      tags: { project: pegwatch }
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 25 * * * ?"     # every hour at :25, after ingestion at :10
+        timezone_id: Europe/Stockholm
+      # The freshness check in risk_alerts fails the run on purpose when data is stale → email
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      tasks:
+        - task_key: silver
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.transform.id}
+        - task_key: gold
+          depends_on: [{ task_key: silver }]
+          notebook_task: { notebook_path: ../02_gold.sql }
+          timeout_seconds: 900
+        - task_key: payments
+          depends_on: [{ task_key: gold }]
+          notebook_task: { notebook_path: ../02b_payments.sql }
+          timeout_seconds: 900
+        - task_key: depeg_prediction
+          depends_on: [{ task_key: payments }]
+          notebook_task: { notebook_path: ../02c_depeg_prediction.sql }
+          timeout_seconds: 900
+        - task_key: risk_alerts
+          depends_on: [{ task_key: depeg_prediction }]
+          notebook_task: { notebook_path: ../03_risk_alerts.sql }
+          timeout_seconds: 900
