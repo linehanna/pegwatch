@@ -5,8 +5,11 @@ import { AreaChart } from "../ui/AreaChart";
 import type { Backend, CoinDeepDive, PegOutlook, Probability } from "../types";
 
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 2, style: "currency", currency: "USD" });
-const pct = (p: number) => `${p >= 0.995 && p < 1 ? ">99" : p > 0 && p < 0.005 ? "<1" : Math.round(p * 100)}%`;
-const range = (p: Probability) => (p.basis === 0 ? "no observations" : `${pct(p.low)}–${pct(p.high)}, from ${p.basis} days`);
+/** An estimate is never certain: show >99 % / <1 % rather than a rounded 100 % / 0 %. */
+const est = (p: number) => `${p >= 0.995 ? ">99" : p < 0.005 ? "<1" : Math.round(p * 100)}%`;
+/** An observed share can be exactly 0 or 100 %. */
+const share = (p: number) => `${Math.round(p * 100)}%`;
+const range = (p: Probability) => `${share(p.low)}–${share(p.high)}, from ${p.basis} days`;
 
 /**
  * Deep dive for one coin from the market feed: is something off, and why? Backing, 180 days of peg history,
@@ -114,9 +117,37 @@ export function CoinPage({ id, backend, go }: { id: string; backend: Backend; go
         </div>
       </div>
 
-      {coin.outlook ? <OutlookPanel o={coin.outlook} /> : (
-        coin.peg !== "other" && <div className="panel muted">Too little history for an outlook (needs more than 60 days).</div>
-      )}
+      {(() => {
+        if (!coin.outlook) {
+          return coin.peg !== "other" && <div className="panel muted">Too little history for an outlook (needs more than 60 days).</div>;
+        }
+        // A coin that always trades at a discount: "below the peg" is old news, so lead with "below its own normal"
+        const discount = s.days > 0 && s.daysBelow25 / s.days >= 0.8;
+        const panels = [
+          <OutlookPanel key="peg" o={coin.outlook} />,
+          coin.outlookOwnNormal && <OutlookPanel key="own" o={coin.outlookOwnNormal} />,
+        ];
+        return (
+          <>
+            {discount && coin.outlookOwnNormal && (
+              <div className="callout fact">
+                <b className="k">Read this first</b>
+                {coin.symbol} was 25+ bps below its peg on {s.daysBelow25} of {s.days} days: it trades at a lasting discount, so
+                "below the peg" is always true and says little. The more useful question is whether it falls below its{" "}
+                <b>own normal</b>, shown first.
+              </div>
+            )}
+            {discount ? panels.reverse() : panels}
+            <div className="callout warn">
+              <b className="k">What this is</b>
+              Counting, not a forecast of events: it cannot see news such as a reserve report, a hack or a delisting, and it
+              assumes the next weeks behave like the last {coin.outlook.windowDays} days. We tried ML for depegs and it did not
+              hold up with this few events (see the model notes), so PegWatch shows the counts, the uncertainty and the track
+              record instead.
+            </div>
+          </>
+        );
+      })()}
     </div>
   );
 }
@@ -125,20 +156,42 @@ function OutlookPanel({ o }: { o: PegOutlook }) {
   const bt = o.backtest;
   return (
     <div className="panel">
-      <h3>Outlook: will it be {Math.abs(o.thresholdBps)} bps or more below the peg?</h3>
+      <h3>
+        {o.measure === "peg"
+          ? `Outlook: ${Math.abs(o.thresholdBps)} bps or more below the peg`
+          : `Outlook: ${Math.abs(o.thresholdBps)} bps or more below its own normal`}
+      </h3>
+      {o.measure === "own_normal" && (
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Own normal = the median of the 30 days before, now <b className="num">{fmtBps(o.referenceBps)}</b>. A stress day here means
+          at least {Math.abs(o.thresholdBps)} bps worse than that, so a steady discount does not count but a new drop does.
+        </p>
+      )}
       <div className="grid ops-kpis">
-        <Tile label="Tomorrow" value={pct(o.tomorrow.p)} foot={`95 % interval ${range(o.tomorrow)}`} warn={o.tomorrow.p >= 0.5} />
-        <Tile label="At least one day in the next 7" value={pct(o.next7Days)} foot="from the same day-to-day rates" warn={o.next7Days >= 0.5} />
+        <Tile label="Tomorrow" value={est(o.tomorrow.p)} foot={o.tomorrow.basis ? `95 % interval ${range(o.tomorrow)}` : "no comparable days yet"} warn={o.tomorrow.p >= 0.5} />
+        <Tile label="At least one day in the next 7" value={est(o.next7Days)} foot="from the same day-to-day rates" warn={o.next7Days >= 0.5} />
         <Tile label="Today" value={o.breachToday ? "Below" : "Normal"} foot={`threshold ${o.thresholdBps} bps`} warn={o.breachToday} />
       </div>
 
       <p>
-        Depegs come in runs, so the estimate depends on today. Over the last {o.windowDays} days, a day{" "}
-        <b>below</b> the threshold was followed by another one in <b>{pct(o.afterBreachDay.p)}</b> of cases ({range(o.afterBreachDay)}); a{" "}
-        <b>normal</b> day was followed by one below in <b>{pct(o.afterNormalDay.p)}</b> ({range(o.afterNormalDay)}).
+        Stress comes in runs, so the estimate depends on today. Over the last {o.windowDays} days,{" "}
+        {o.afterBreachDay.basis > 0
+          ? <>a day <b>below</b> the threshold was followed by another one in <b>{est(o.afterBreachDay.p)}</b> of cases ({range(o.afterBreachDay)})</>
+          : <>there was <b>no day below</b> the threshold</>}
+        {"; "}
+        {o.afterNormalDay.basis > 0
+          ? <>a <b>normal</b> day was followed by one below in <b>{est(o.afterNormalDay.p)}</b> ({range(o.afterNormalDay)}).</>
+          : <>there was <b>no normal day</b>, so there is nothing to say about what follows one.</>}
       </p>
 
-      {bt && (
+      {bt && !bt.outcomesVaried && (
+        <>
+          <h3>Would this have worked? Backtest on the same coin</h3>
+          <p><b>{bt.verdict}</b></p>
+        </>
+      )}
+
+      {bt && bt.outcomesVaried && (
         <>
           <h3>Would this have worked? Backtest on the same coin</h3>
           <p>
@@ -153,8 +206,8 @@ function OutlookPanel({ o }: { o: PegOutlook }) {
                 <tr key={b.range}>
                   <td>{b.range}</td>
                   <td>{b.n}</td>
-                  <td>{b.n ? pct(b.meanPredicted) : "–"}</td>
-                  <td>{b.n ? pct(b.observed) : "–"}</td>
+                  <td>{b.n ? est(b.meanPredicted) : "–"}</td>
+                  <td>{b.n ? share(b.observed) : "–"}</td>
                 </tr>
               ))}
             </tbody>
@@ -162,12 +215,6 @@ function OutlookPanel({ o }: { o: PegOutlook }) {
         </>
       )}
 
-      <div className="callout warn" style={{ marginTop: 14 }}>
-        <b className="k">What this is</b>
-        Counting, not a forecast of events: it cannot see news such as a reserve report, a hack or a delisting, and it
-        assumes the next weeks behave like the last {o.windowDays} days. We tried ML for depegs and it did not hold up
-        with this few events (see the model notes), so PegWatch shows the counts, the uncertainty and the track record instead.
-      </div>
     </div>
   );
 }

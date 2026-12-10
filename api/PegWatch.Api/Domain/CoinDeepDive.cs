@@ -14,7 +14,7 @@ public sealed record CoinDeepDive(
     string Id, string Symbol, string Name, string? Homepage, string? Description,
     string Peg, double? PriceUsd, double? DevBps, double? MarketCap, double? Volume24h, double? TurnoverPct,
     Backing Backing, MicaCheck Mica, string? TrackedAssetId,
-    IReadOnlyList<PegDay> History, PegStats Stats, PegOutlook? Outlook,
+    IReadOnlyList<PegDay> History, PegStats Stats, PegOutlook? Outlook, PegOutlook? OutlookOwnNormal,
     string HistorySource, DateTimeOffset FetchedAt);
 
 /// <summary>
@@ -68,7 +68,7 @@ public sealed class CoinDeepDiveService(MarketService market, IMemoryCache cache
             FirstSentences(coin["description"]?["en"]?.GetValue<string>()),
             peg, price, dev, mcap, vol, mcap is > 0 && vol is not null ? Math.Round(vol.Value / mcap.Value * 100, 3) : null,
             ClassifyBacking(categories), await MicaAsync(store, symbol, name, ct), Tracked.GetValueOrDefault(id),
-            history, Outlook.Stats(history), Outlook.Estimate(history),
+            history, Outlook.Stats(history), Outlook.Estimate(history), Outlook.EstimateOwnNormal(history),
             "CoinGecko daily price (00:00 UTC), last point = now", clock.GetUtcNow());
     }
 

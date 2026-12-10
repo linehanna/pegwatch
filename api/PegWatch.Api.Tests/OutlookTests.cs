@@ -28,7 +28,7 @@ public class OutlookTests
         // 8 of 10: Wilson 95 % ≈ 0.490–0.943; point estimate (8 + 0.5) / 11 = 0.773
         var p = Outlook.Estimate(8, 10);
 
-        Assert.Equal(0.773, p.P);
+        Assert.Equal(0.773, p.P, 3);
         Assert.Equal(0.49, p.Low, 2);
         Assert.Equal(0.943, p.High, 2);
     }
@@ -69,6 +69,35 @@ public class OutlookTests
         Assert.Equal(119, o.Backtest!.Predictions); // days 61..179
         Assert.True(o.Backtest.Skill > 0.5, $"skill {o.Backtest.Skill}");
         Assert.StartsWith("Better than", o.Backtest.Verdict);
+    }
+
+    [Fact]
+    public void A_permanent_discount_has_nothing_to_backtest()
+    {
+        // USDF, real data on 10 Dec 2026: 180 of 180 days 25+ bps below $1
+        var o = Outlook.Estimate(Days(Enumerable.Repeat(-40.0, 180).ToArray()))!;
+
+        Assert.False(o.Backtest!.OutcomesVaried);
+        Assert.StartsWith("Nothing to test", o.Backtest.Verdict);
+        Assert.Equal(0, o.Backtest.Skill);
+    }
+
+    [Fact]
+    public void Own_normal_ignores_a_steady_discount_but_catches_a_drop_below_it()
+    {
+        // Steady at −40 bps (its own normal), then a sharp drop to −88 like USDF on 31 Oct 2026
+        var devs = Enumerable.Repeat(-40.0, 179).Append(-88.0).ToArray();
+
+        var peg = Outlook.Estimate(Days(devs))!;
+        var own = Outlook.EstimateOwnNormal(Days(devs))!;
+
+        Assert.True(peg.BreachToday);          // below the peg: every day, no news
+        Assert.True(own.BreachToday);          // 48 bps under its own −40 normal: news
+        Assert.Equal(-40, own.ReferenceBps);
+        Assert.Equal("own_normal", own.Measure);
+
+        var calm = Outlook.EstimateOwnNormal(Days(Enumerable.Repeat(-40.0, 180).ToArray()))!;
+        Assert.False(calm.BreachToday);        // −40 is just its normal
     }
 
     [Fact]

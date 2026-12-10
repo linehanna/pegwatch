@@ -219,8 +219,14 @@ export interface PegStats {
 }
 export interface Probability { p: number; low: number; high: number; basis: number }
 export interface CalibrationBin { range: string; n: number; meanPredicted: number; observed: number }
-export interface Calibration { predictions: number; brier: number; baselineBrier: number; skill: number; bins: CalibrationBin[]; verdict: string }
+export interface Calibration {
+  predictions: number; brier: number; baselineBrier: number; skill: number; bins: CalibrationBin[]; verdict: string;
+  /** false = the coin never changed state in the backtest: nothing to test */
+  outcomesVaried: boolean;
+}
 export interface PegOutlook {
+  /** "peg": below the peg; "own_normal": below the coin's own 30-day median */
+  measure: "peg" | "own_normal"; referenceBps: number;
   thresholdBps: number; breachToday: boolean; tomorrow: Probability; next7Days: number;
   afterBreachDay: Probability; afterNormalDay: Probability; windowDays: number; backtest: Calibration | null;
 }
@@ -231,6 +237,6 @@ export interface CoinDeepDive {
   backing: { type: string; risk: string; categories: string[] };
   mica: { inRegister: boolean | null; match: string | null; registerFetchedAt: string | null; method: string };
   trackedAssetId: string | null;
-  history: PegDay[]; stats: PegStats; outlook: PegOutlook | null;
+  history: PegDay[]; stats: PegStats; outlook: PegOutlook | null; outlookOwnNormal: PegOutlook | null;
   historySource: string; fetchedAt: string;
 }

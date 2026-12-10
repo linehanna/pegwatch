@@ -130,7 +130,9 @@ Click any coin in the **Market feed** (top 30 stablecoins, not only the ones Peg
 - **MiCA**: is the token in ESMA's register of authorised e-money tokens (text match, from the platform's silver layer)?
 - **Outlook with a track record**: the chance of a day ≥ 25 bps below the peg tomorrow and within 7 days, from a
   two-state count (depegs come in runs) with a 95 % interval, plus a **walk-forward backtest** on the same coin: Brier
-  score against a naive baseline and a calibration table. Not ML: [we tried, and with this few depegs it did not hold up](shared/ml/depeg_model.md).
+  score against a naive baseline and a calibration table. Two measures: below the **peg**, and below the coin's **own normal**
+  (its 30-day median). The real USDF data showed why: it sat 25+ bps below $1 on 180 of 180 days, so "below the peg"
+  is always true and untestable; "below its own normal" still catches a drop like 31 Oct 2026 (−88 bps). Not ML: [we tried, and with this few depegs it did not hold up](shared/ml/depeg_model.md).
   So the page shows the counts, the uncertainty and how well they would have worked.
 
 ## Engineering practices
