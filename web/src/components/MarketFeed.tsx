@@ -18,7 +18,7 @@ const devClass = (d: number | null) => {
   return a >= 50 ? "dev-depeg" : a >= 25 ? "dev-off" : a >= 10 ? "dev-watch" : "dev-ok";
 };
 
-export function MarketFeed({ backend }: { backend: Backend }) {
+export function MarketFeed({ backend, go }: { backend: Backend; go: (page: string, arg?: string) => void }) {
   const [snap, setSnap] = useState<MarketSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>("cap");
@@ -98,7 +98,7 @@ export function MarketFeed({ backend }: { backend: Backend }) {
               </thead>
               <tbody>
                 {coins.map((c) => (
-                  <tr key={c.id}>
+                  <tr key={c.id} className="clickable" onClick={() => go("coin", c.id)} title={`Deep dive: ${c.name}`}>
                     <td className="muted">{c.rank ?? "–"}</td>
                     <td>
                       <span className="coin-badge">{c.symbol.slice(0, 4)}</span>
@@ -119,6 +119,7 @@ export function MarketFeed({ backend }: { backend: Backend }) {
             </table>
           </div>
           <p className="small muted">
+            <b>Click a coin</b> for its deep dive: backing, 180 days of peg history, MiCA register and outlook.{" "}
             Deviation = distance from the peg in basis points (1 bp = 0.01%). USD-pegged coins are measured against $1;
             EUR-pegged coins against €1 using the Riksbank EUR/USD from the <b>{backend}</b> gold layer (weekday fixings,
             so weekend readings use Friday's rate). Coins with another peg (e.g. gold) show no deviation.

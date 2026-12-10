@@ -61,18 +61,22 @@ public sealed class MarketService(IHttpClientFactory http, IMemoryCache cache, I
         return new MarketSnapshot(raw.Fetched, "CoinGecko", _opt.CacheSeconds, fx.Rate, fx.Date, coins);
     }
 
-    private async Task<JsonArray> FetchAsync(CancellationToken ct)
+    private async Task<JsonArray> FetchAsync(CancellationToken ct) =>
+        (await GetJsonAsync($"coins/markets?vs_currency=usd&category=stablecoins&order=market_cap_desc" +
+                            $"&per_page={_opt.Coins}&page=1&sparkline=true&price_change_percentage=1h,24h,7d", ct)).AsArray();
+
+    /// <summary>GET a CoinGecko path (key added server-side). Not cached: callers cache.</summary>
+    internal async Task<JsonNode> GetJsonAsync(string pathAndQuery, CancellationToken ct)
     {
         var client = http.CreateClient(HttpClientName);
-        var url = $"{_opt.BaseUrl.TrimEnd('/')}/coins/markets?vs_currency=usd&category=stablecoins&order=market_cap_desc" +
-                  $"&per_page={_opt.Coins}&page=1&sparkline=true&price_change_percentage=1h,24h,7d";
+        var url = $"{_opt.BaseUrl.TrimEnd('/')}/{pathAndQuery}";
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         if (!string.IsNullOrWhiteSpace(_opt.ApiKey)) req.Headers.Add("x-cg-demo-api-key", _opt.ApiKey);
         using var resp = await client.SendAsync(req, ct);
         var text = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
             throw new HttpRequestException($"CoinGecko {(int)resp.StatusCode}: {text[..Math.Min(200, text.Length)]}");
-        return JsonNode.Parse(text)!.AsArray();
+        return JsonNode.Parse(text)!;
     }
 
     /// <summary>Latest Riksbank EUR/USD (= EURSEK / USDSEK) from fct_fx_daily on the selected platform.</summary>

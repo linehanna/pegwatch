@@ -44,6 +44,7 @@ builder.Services.AddHttpClient(AssistantService.HttpClientName, c =>
 builder.Services.AddSingleton<AssistantService>();
 builder.Services.AddSingleton<OpsService>();
 builder.Services.AddSingleton<FourEyesService>();
+builder.Services.AddSingleton<CoinDeepDiveService>();
 
 builder.Services.AddProblemDetails();
 
@@ -98,7 +99,7 @@ api.MapGet("/", () => Results.Ok(new
         "/api/risk/latest", "/api/alerts?hours=24&type=DEPEG", "/api/depeg/latest", "/api/depeg/{assetId}?hours=48",
         "/api/scenarios", "/api/scenarios/{id}", "/api/market/stablecoins",
         "POST /api/assistant/explain/{assetId}", "POST /api/assistant/decision", "/api/assistant/pending",
-        "POST /api/assistant/decision/{id}/second", "/api/assistant/officers", "/api/ops",
+        "POST /api/assistant/decision/{id}/second", "/api/assistant/officers", "/api/coins/{coingeckoId}", "/api/ops",
     },
     hint = "Add ?backend=gcp or ?backend=databricks to any /api endpoint",
 }));
@@ -130,6 +131,12 @@ api.MapGet("/depeg/{assetId}", (HttpContext ctx, GoldService gold, string assetI
 // The decision view: rule (level) + stress index (build-up), one status per stablecoin
 api.MapGet("/signals", (HttpContext ctx, GoldService gold, string? backend, CancellationToken ct) =>
     Run(ctx, backend, async s => Results.Ok(await gold.SignalsAsync(s, ct))));
+
+// Coin deep dive: backing, 180-day peg history, MiCA register check and a backtested outlook
+api.MapGet("/coins/{id}", (HttpContext ctx, CoinDeepDiveService coins, string id, string? backend, CancellationToken ct) =>
+    !CoinDeepDiveService.ValidId(id)
+        ? Task.FromResult(Results.Problem("Invalid coin id", statusCode: 400))
+        : Run(ctx, backend, async s => Results.Ok(await coins.LoadAsync(s, id, ct))));
 
 // Live stablecoin market table (CoinGecko, cached; EUR peg via the platform's Riksbank FX)
 api.MapGet("/market/stablecoins", (HttpContext ctx, MarketService market, string? backend, CancellationToken ct) =>

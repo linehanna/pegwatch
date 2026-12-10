@@ -120,6 +120,19 @@ which must answer in a fixed JSON schema.
 | Quota protection | Answers cached per asset and data hour; 5 explanations a minute per visitor |
 | Monitored in production | **Ops page**: a Cloud Logging sink copies every AUDIT line into BigQuery (`pegwatch_ops`); one SQL query gives answer time (p50/p95), fallback rate, fact-check pass rate and human approval rate over 7 days, next to data freshness and query time of both platforms |
 
+## Coin deep dive: is something off, and why?
+
+Click any coin in the **Market feed** (top 30 stablecoins, not only the ones PegWatch tracks):
+
+- **180 days of peg history**: days 25/50 bps below the peg, worst day, longest run below.
+- **Backing type** (fiat-backed, crypto-collateralised, synthetic, algorithmic) with its failure mode, and **liquidity**
+  (daily turnover as a share of market cap).
+- **MiCA**: is the token in ESMA's register of authorised e-money tokens (text match, from the platform's silver layer)?
+- **Outlook with a track record**: the chance of a day ≥ 25 bps below the peg tomorrow and within 7 days, from a
+  two-state count (depegs come in runs) with a 95 % interval, plus a **walk-forward backtest** on the same coin: Brier
+  score against a naive baseline and a calibration table. Not ML: [we tried, and with this few depegs it did not hold up](shared/ml/depeg_model.md).
+  So the page shows the counts, the uncertainty and how well they would have worked.
+
 ## Engineering practices
 
 - **CI on every push** (GitHub Actions): xUnit for the decision logic, Databricks parsing and peg detection; Vitest for the

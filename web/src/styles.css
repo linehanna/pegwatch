@@ -320,3 +320,9 @@ select.btn { padding: 7px 10px; }
 /* Four eyes */
 .officer-picker { display: inline-flex; align-items: center; gap: 8px; }
 .officer-picker select { padding: 4px 8px; }
+
+/* Market feed rows open the coin deep dive */
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: rgba(45, 212, 191, 0.06); }
+a.link { color: var(--accent, #2dd4bf); text-decoration: none; white-space: nowrap; }
+a.link:hover { text-decoration: underline; }

@@ -210,3 +210,27 @@ export interface Freshness { data: string; newest: string | null; ageMinutes: nu
 export interface PlatformHealth { backend: Backend; status: OpsStatus; queryMs: number; stale: number; freshness: Freshness[]; error: string | null }
 
 export interface OpsReport { generatedAt: string; ai: AiStats | null; aiNote: string | null; platforms: PlatformHealth[] }
+
+// --- Coin deep dive (/api/coins/{id}) ---
+export interface PegDay { date: string; price: number; devBps: number }
+export interface PegStats {
+  days: number; daysBelow25: number; daysBelow50: number; worstDevBps: number; worstDate: string | null;
+  medianDevBps: number; longestRunBelow25: number; currentRunBelow25: number;
+}
+export interface Probability { p: number; low: number; high: number; basis: number }
+export interface CalibrationBin { range: string; n: number; meanPredicted: number; observed: number }
+export interface Calibration { predictions: number; brier: number; baselineBrier: number; skill: number; bins: CalibrationBin[]; verdict: string }
+export interface PegOutlook {
+  thresholdBps: number; breachToday: boolean; tomorrow: Probability; next7Days: number;
+  afterBreachDay: Probability; afterNormalDay: Probability; windowDays: number; backtest: Calibration | null;
+}
+export interface CoinDeepDive {
+  id: string; symbol: string; name: string; homepage: string | null; description: string | null;
+  peg: "USD" | "EUR" | "other"; priceUsd: number | null; devBps: number | null;
+  marketCap: number | null; volume24h: number | null; turnoverPct: number | null;
+  backing: { type: string; risk: string; categories: string[] };
+  mica: { inRegister: boolean | null; match: string | null; registerFetchedAt: string | null; method: string };
+  trackedAssetId: string | null;
+  history: PegDay[]; stats: PegStats; outlook: PegOutlook | null;
+  historySource: string; fetchedAt: string;
+}
